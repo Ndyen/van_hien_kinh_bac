@@ -1,0 +1,63 @@
+name: Cloudflare Pages local runtime smoke
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  pages-runtime:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: Boot real Wrangler Pages runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler pages dev site --port 8788 > /tmp/vhkb-wrangler.log 2>&1 &
+          echo $! > /tmp/vhkb-wrangler.pid
+          ok=0
+          for i in $(seq 1 50); do
+            if curl -fsS http://127.0.0.1:8788/api/health -o /tmp/vhkb-health; then
+              ok=1; break
+            fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then cat /tmp/vhkb-wrangler.log; exit 1; fi
+          cat /tmp/vhkb-health
+      - name: Verify SSR, metadata, routing and CMS fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=http://127.0.0.1:8788
+          curl -fsS "$root/" -o /tmp/vhkb-home.html
+          grep -q '<h1>Văn hiến Kinh Bắc</h1>' /tmp/vhkb-home.html
+          curl -fsS "$root/bai-viet/ve-mien-kinh-bac/" -o /tmp/vhkb-article.html
+          grep -q 'og:title' /tmp/vhkb-article.html
+          grep -q 'Kinh Bắc là tên gọi' /tmp/vhkb-article.html
+          curl -fsS "$root/quan-tri/" -o /tmp/vhkb-admin.html
+          grep -q 'Không gian biên tập' /tmp/vhkb-admin.html
+          curl -fsS "$root/quan-tri/admin.js" -o /tmp/vhkb-admin.js
+          grep -q 'loadEditor' /tmp/vhkb-admin.js
+          curl -fsS "$root/sitemap.xml" -o /tmp/vhkb-sitemap.xml
+          grep -q '127.0.0.1:8788/bai-viet' /tmp/vhkb-sitemap.xml
+          curl -fsS "$root/robots.txt" -o /tmp/vhkb-robots.txt
+          grep -q 'sitemap.xml' /tmp/vhkb-robots.txt
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$root/not-a-real-page/")" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$root/api/categories")" = 503
+          echo "Wrangler local runtime smoke: PASS"
+      - name: Wrangler logs on failure
+        if: failure()
+        run: cat /tmp/vhkb-wrangler.log || true
+      - name: Terminate Wrangler
+        if: always()
+        run: |
+          if [ -f /tmp/vhkb-wrangler.pid ]; then
+            kill "$(cat /tmp/vhkb-wrangler.pid)" 2>/dev/null || true
+          fi
