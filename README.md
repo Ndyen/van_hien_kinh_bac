@@ -34,3 +34,9 @@ Xem [docs/BAN-GIAO-ANTIGRAVITY.md](docs/BAN-GIAO-ANTIGRAVITY.md) để chạy th
 - `npm test` có bài kiểm tra API tích hợp bằng SQLite `node:sqlite` (Node.js 22+); không cần bí mật Cloudflare khi chạy local.
 - Không tự ý triển khai CMS production trước khi kiểm thử Wrangler và cấu hình bảo mật.
 - Xem [docs/CMS-API.md](docs/CMS-API.md) và [docs/BAN-GIAO-ANTIGRAVITY.md](docs/BAN-GIAO-ANTIGRAVITY.md).
+
+## Cộng đồng và biên tập bổ sung
+- Bình luận, yêu thích bài đã xuất bản, kiểm duyệt bởi biên tập viên.
+- Biên tập nguồn, gắn nguồn tham khảo vào bài; chặn xuất bản bài khảo cứu khi thiếu nguồn.
+- Quản trị quyền thành viên, cập nhật giấy phép tư liệu và quyền công bố R2.
+- Xem [Bảng nghiệm thu V1.1](docs/NGHIEM-THU-V11.md).

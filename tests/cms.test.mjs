@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../site/_worker.js';
 const index=await readFile(new URL('../site/index.html',import.meta.url),'utf8');
-const ddl=await Promise.all(['0001_initial.sql','0002_categories.sql','0003_request_limits.sql'].map(async f=>
+const ddl=await Promise.all(['0001_initial.sql','0002_categories.sql','0003_request_limits.sql','0004_community.sql'].map(async f=>
   readFile(new URL('../migrations/'+f,import.meta.url),'utf8')));
 function database(){
  const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
@@ -91,6 +91,10 @@ test('bootstrap admin once, manage posts, verify publish policy and SSR',async()
  let edit=await f.request('/api/editor/articles/'+post.payload.id,{method:'PATCH',cookie,body:{
   title:'Bài viết thử',slug:'bai-viet-thu',body:'Dòng thứ nhất\nDòng thứ hai',summary:'Tóm tắt thử',category_id:'lich-su',content_type:'research',source_status:'verified'}});
  assert.equal(edit.res.status,200,JSON.stringify(edit.payload));
+ const cited=await f.request('/api/editor/references',{method:'POST',cookie,body:{title:'Nguồn thử nghiệm trong môi trường test',source_kind:'primary'}});
+ assert.equal(cited.res.status,201);
+ const connected=await f.request('/api/editor/articles/'+post.payload.id+'/references',{method:'POST',cookie,body:{reference_id:cited.payload.id,citation_note:'Nguồn phục vụ kiểm thử'}});
+ assert.equal(connected.res.status,200);
  publish=await f.request('/api/editor/articles/'+post.payload.id+'/publish',{method:'POST',cookie,body:{}});
  assert.equal(publish.res.status,200,JSON.stringify(publish.payload));
  const publicAfter=await f.request('/api/articles/bai-viet-thu');
@@ -109,4 +113,70 @@ test('private uploads require editor; fake file rejected; public media requires 
   method:'PUT',headers:{Origin:'https://example.pages.dev','Content-Type':'image/png'},body:new Uint8Array(24)
  }),f.env);
  assert.equal(image.status,403);
+});
+
+test('community moderation, audit, role revocation and public sources',async()=>{
+ const f=fixture();
+ const bootstrap=await f.request('/api/auth/bootstrap',{method:'POST',headers:{'X-Bootstrap-Token':'one-time-bootstrap-token-long-enough'},body:{display_name:'Admin',email:'admin2@example.test',password:'admin-secret-password-789'}});
+ assert.equal(bootstrap.res.status,201);
+ const admin=await f.request('/api/auth/login',{method:'POST',body:{email:'admin2@example.test',password:'admin-secret-password-789'}});
+ const cookie=admin.cookie;
+ const source=await f.request('/api/editor/references',{method:'POST',cookie,body:{title:'Tư liệu đã khảo sát',creator:'Nhóm biên tập',source_kind:'primary'}});
+ assert.equal(source.res.status,201,JSON.stringify(source.payload));
+ const article=await f.request('/api/editor/articles',{method:'POST',cookie,body:{title:'Hồ sơ di sản thử',slug:'ho-so-di-san-thu',body:'Nội dung được đối chiếu',category_id:'di-san',content_type:'research',source_status:'verified'}});
+ assert.equal(article.res.status,201);
+ const ref=await f.request('/api/editor/articles/'+article.payload.id+'/references',{method:'POST',cookie,body:{reference_id:source.payload.id,citation_note:'Tư liệu khảo sát tại chỗ'}});
+ assert.equal(ref.res.status,200,JSON.stringify(ref.payload));
+ const publish=await f.request('/api/editor/articles/'+article.payload.id+'/publish',{method:'POST',cookie,body:{}});
+ assert.equal(publish.res.status,200,JSON.stringify(publish.payload));
+ const refs=await f.request('/api/articles/ho-so-di-san-thu/references');
+ assert.equal(refs.res.status,200);assert.equal(refs.payload.items.length,1);
+ const register=await f.request('/api/auth/register',{method:'POST',body:{email:'contrib@example.test',display_name:'Người đóng góp',password:'contributor-secret-pass'}});
+ assert.equal(register.res.status,201);
+ const member=await f.request('/api/auth/login',{method:'POST',body:{email:'contrib@example.test',password:'contributor-secret-pass'}});
+ const memberCookie=member.cookie;
+ const comment=await f.request('/api/comments',{method:'POST',cookie:memberCookie,body:{slug:'ho-so-di-san-thu',body:'Tôi có bản sao tư liệu để đối chiếu.'}});
+ assert.equal(comment.res.status,201,JSON.stringify(comment.payload));
+ const like=await f.request('/api/likes',{method:'POST',cookie:memberCookie,body:{slug:'ho-so-di-san-thu'}});
+ assert.equal(like.res.status,200);assert.equal(like.payload.total,1);
+ let comments=await f.request('/api/articles/ho-so-di-san-thu/comments');
+ assert.equal(comments.payload.items.length,1);assert.equal(comments.payload.likes,1);
+ const moderation=await f.request('/api/editor/comments/'+comment.payload.id+'/moderate',{method:'POST',cookie,body:{status:'hidden'}});
+ assert.equal(moderation.res.status,200);
+ comments=await f.request('/api/articles/ho-so-di-san-thu/comments');
+ assert.equal(comments.payload.items.length,0);
+ const users=await f.request('/api/editor/users',{cookie});
+ assert.equal(users.res.status,200);assert.equal(users.payload.items.length,2);
+ const memberId=users.payload.items.find(x=>x.email==='contrib@example.test').id;
+ const promoted=await f.request('/api/editor/users/'+memberId,{method:'PATCH',cookie,body:{role:'editor',status:'active'}});
+ assert.equal(promoted.res.status,200);
+ const oldSession=await f.request('/api/session',{cookie:memberCookie});
+ assert.equal(oldSession.payload.user,null);
+ const audit=f.DB.db.prepare("SELECT count(*) AS n FROM audit_logs").get().n;
+ assert.ok(audit>=5);
+});
+test('R2 media stored private then requires rights to publish',async()=>{
+ const f=fixture();
+ const store=new Map();
+ f.env.MEDIA={
+   async put(key,bytes){store.set(key,new Uint8Array(bytes))},
+   async get(key){const bytes=store.get(key);return bytes?{body:bytes}:null}
+ };
+ await f.request('/api/auth/bootstrap',{method:'POST',headers:{'X-Bootstrap-Token':'one-time-bootstrap-token-long-enough'},body:{email:'mediaadmin@example.test',display_name:'Admin',password:'long-media-admin-password'}});
+ const login=await f.request('/api/auth/login',{method:'POST',body:{email:'mediaadmin@example.test',password:'long-media-admin-password'}});
+ const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0,0,0]);
+ const upload=await worker.fetch(new Request('https://example.pages.dev/api/editor/media',{method:'PUT',
+ headers:{Origin:'https://example.pages.dev','Cookie':login.cookie,'Content-Type':'image/png'},body:png}),f.env);
+ assert.equal(upload.status,201,await upload.clone().text());
+ const mediaId=(await upload.json()).id;
+ const privateAccess=await f.request('/api/media/'+mediaId);
+ assert.equal(privateAccess.res.status,403);
+ const denied=await f.request('/api/editor/media/'+mediaId+'/publish',{method:'POST',cookie:login.cookie,body:{}});
+ assert.equal(denied.res.status,409);
+ const rights=await f.request('/api/editor/media/'+mediaId+'/rights',{method:'PATCH',cookie:login.cookie,body:{license_name:'Được phép công bố',rights_note:'Có văn bản cho phép lưu tại ban biên tập',owner_credit:'Chủ sở hữu thử nghiệm'}});
+ assert.equal(rights.res.status,200,JSON.stringify(rights.payload));
+ const published=await f.request('/api/editor/media/'+mediaId+'/publish',{method:'POST',cookie:login.cookie,body:{}});
+ assert.equal(published.res.status,200);
+ const publicAccess=await f.request('/api/media/'+mediaId);
+ assert.equal(publicAccess.res.status,200);assert.equal(publicAccess.res.headers.get('Content-Type'),'image/png');
 });

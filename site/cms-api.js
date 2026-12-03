@@ -171,7 +171,7 @@ async function handler(req,env,url){
     if(!a)return fail('Không tìm thấy bài.',404);
     const action=state[2];
     if(action!=='review'&&user.role!=='admin')return fail('Chỉ quản trị viên được xuất bản hoặc lưu trữ.',403);
-    if(action==='publish'&&a.content_type==='research'&&a.source_status==='unverified')return fail('Bài khảo cứu chưa kiểm chứng nguồn không được xuất bản.',409);
+    if(action==='publish'&&a.content_type==='research'){if(a.source_status==='unverified')return fail('Bài khảo cứu chưa kiểm chứng nguồn không được xuất bản.',409);const n=await q(db,'SELECT COUNT(*) AS n FROM article_references WHERE article_id=?',a.id).first();if(!Number(n?.n))return fail('Bài khảo cứu cần ít nhất một nguồn tham khảo được gắn vào bài.',409)}
     const status=action==='review'?'review':action==='publish'?'published':'archived';
     await revise(db,a,user.id,'Chuyển trạng thái '+status);
     await q(db,'UPDATE articles SET status=?,published_at=CASE WHEN ?=\'published\' THEN CURRENT_TIMESTAMP ELSE published_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?',status,status,a.id).run();
@@ -274,6 +274,122 @@ async function handler(req,env,url){
     await q(db,"UPDATE media SET status='public' WHERE id=?",item.id).run();
     await audit(db,user.id,'publish','media',item.id);
     return json({ok:true});
+  }
+
+  if(path==='/api/editor/users'&&req.method==='GET'){
+    if(!ownRole(user,'admin'))return fail('Không có quyền quản lý thành viên.',403);
+    const rows=await db.prepare('SELECT id,email,display_name,role,status,created_at FROM users ORDER BY created_at DESC LIMIT 200').all();
+    return json({items:rows.results});
+  }
+  const changeUser=path.match(/^\/api\/editor\/users\/([0-9a-f-]{36})$/);
+  if(changeUser&&req.method==='PATCH'){
+    if(!ownRole(user,'admin'))return fail('Không có quyền.',403);
+    if(changeUser[1]===user.id)return fail('Không được tự thay đổi quyền hoặc trạng thái tài khoản quản trị đang đăng nhập.',409);
+    const body=await parseJson(req),role=trim(body.role,20),status=trim(body.status,20);
+    if(!['member','editor','admin'].includes(role)||!['active','suspended'].includes(status))return fail('Quyền hoặc trạng thái không hợp lệ.',400);
+    const existing=await q(db,'SELECT id,role,status FROM users WHERE id=?',changeUser[1]).first();
+    if(!existing)return fail('Không tìm thấy thành viên.',404);
+    if(existing.role==='admin'&&(role!=='admin'||status!=='active')){
+      const count=await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND status='active'").first();
+      if(Number(count.n)<2)return fail('Phải duy trì ít nhất một quản trị viên hoạt động.',409);
+    }
+    await q(db,'UPDATE users SET role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',role,status,existing.id).run();
+    await q(db,'DELETE FROM sessions WHERE user_id=?',existing.id).run();
+    await audit(db,user.id,'change-role','user',existing.id,{role,status});
+    return json({ok:true});
+  }
+  if(path==='/api/editor/references'&&req.method==='GET'){
+    if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const rows=await db.prepare('SELECT id,title,creator,publication_year,publisher,source_url,archive_ref,source_kind,verification_note FROM references_catalog ORDER BY created_at DESC LIMIT 300').all();
+    return json({items:rows.results});
+  }
+  const articleReference=path.match(/^\/api\/editor\/articles\/([0-9a-f-]{36})\/references$/);
+  if(articleReference&&req.method==='POST'){
+    if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const body=await parseJson(req),ref=trim(body.reference_id,64),note=trim(body.citation_note,2000);
+    if(!ref)return fail('Cần chọn nguồn.',400);
+    const row=await q(db,'SELECT id FROM articles WHERE id=?',articleReference[1]).first();
+    if(!row)return fail('Không tìm thấy bài viết.',404);
+    await q(db,'INSERT OR REPLACE INTO article_references(article_id,reference_id,citation_note) VALUES(?,?,?)',row.id,ref,note).run();
+    await audit(db,user.id,'attach-source','article',row.id,{reference_id:ref});
+    return json({ok:true});
+  }
+  const publicReferences=path.match(/^\/api\/articles\/([a-z0-9-]+)\/references$/);
+  if(publicReferences&&req.method==='GET'){
+    const a=await q(db,"SELECT id FROM articles WHERE slug=? AND status='published'",publicReferences[1]).first();
+    if(!a)return fail('Không tìm thấy bài.',404);
+    const rows=await q(db,'SELECT r.id,r.title,r.creator,r.publication_year,r.publisher,r.source_url,r.archive_ref,r.source_kind,ar.citation_note FROM references_catalog r JOIN article_references ar ON ar.reference_id=r.id WHERE ar.article_id=? ORDER BY r.title',a.id).all();
+    return json({items:rows.results});
+  }
+  if(path==='/api/editor/places'&&req.method==='GET'){
+    if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const rows=await db.prepare('SELECT id,slug,title,kind,traditional_name,modern_name,location_note,editorial_status FROM places ORDER BY updated_at DESC LIMIT 300').all();
+    return json({items:rows.results});
+  }
+  const mediaRights=path.match(/^\/api\/editor\/media\/([0-9a-f-]{36})\/rights$/);
+  if(mediaRights&&req.method==='PATCH'){
+    if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const body=await parseJson(req);
+    const license=trim(body.license_name,200),rights=trim(body.rights_note,2000);
+    const creator=trim(body.creator_credit,200),owner=trim(body.owner_credit,200),description=trim(body.description,2000);
+    if(!license||!rights)return fail('Cần ghi giấy phép và căn cứ quyền sử dụng.',400);
+    const item=await q(db,'SELECT id,status FROM media WHERE id=?',mediaRights[1]).first();
+    if(!item)return fail('Không tìm thấy tư liệu.',404);
+    if(item.status==='public'&&!ownRole(user,'admin'))return fail('Chỉ quản trị viên được sửa quyền của tư liệu công khai.',403);
+    await q(db,'UPDATE media SET license_name=?,rights_note=?,creator_credit=?,owner_credit=?,description=? WHERE id=?',license,rights,creator,owner,description,item.id).run();
+    await audit(db,user.id,'edit-rights','media',item.id);
+    return json({ok:true});
+  }
+  if(path==='/api/editor/media'&&req.method==='GET'){
+    if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const rows=await db.prepare('SELECT id,mime_type,bytes,description,creator_credit,owner_credit,license_name,rights_note,status,created_at FROM media ORDER BY created_at DESC LIMIT 200').all();
+    return json({items:rows.results});
+  }
+  const publicComments=path.match(/^\/api\/articles\/([a-z0-9-]+)\/comments$/);
+  if(publicComments&&req.method==='GET'){
+    const a=await q(db,"SELECT id FROM articles WHERE slug=? AND status='published'",publicComments[1]).first();
+    if(!a)return fail('Không tìm thấy bài viết.',404);
+    const comments=await q(db,"SELECT c.id,c.body,c.created_at,COALESCE(u.display_name,'Thành viên') AS author FROM article_comments c LEFT JOIN users u ON u.id=c.user_id WHERE c.article_id=? AND c.status='visible' ORDER BY c.created_at DESC LIMIT 100",a.id).all();
+    const likes=await q(db,'SELECT COUNT(*) AS n FROM article_likes WHERE article_id=?',a.id).first();
+    return json({items:comments.results,likes:Number(likes.n)});
+  }
+  if(path==='/api/comments'&&req.method==='POST'){
+    if(!user)return fail('Đăng nhập để bình luận.',401);
+    const body=await parseJson(req),slug=trim(body.slug,120),message=trim(body.body,3000);
+    if(!message||message.length<2)return fail('Nội dung bình luận không hợp lệ.',400);
+    const ip=await digest(req.headers.get('CF-Connecting-IP')||'local');
+    if(!await rateLimit(db,'comment:'+ip,15,900))return fail('Đã vượt giới hạn bình luận.',429);
+    const article=await q(db,"SELECT id FROM articles WHERE slug=? AND status='published'",slug).first();
+    if(!article)return fail('Không tìm thấy bài viết.',404);
+    const commentId=id();
+    await q(db,"INSERT INTO article_comments(id,article_id,user_id,body,status) VALUES(?,?,?,?,'visible')",commentId,article.id,user.id,message).run();
+    await audit(db,user.id,'comment','article',article.id,{comment_id:commentId});
+    return json({id:commentId},201);
+  }
+  if(path==='/api/likes'&&req.method==='POST'){
+    if(!user)return fail('Đăng nhập để yêu thích.',401);
+    const body=await parseJson(req),slug=trim(body.slug,120);
+    const article=await q(db,"SELECT id FROM articles WHERE slug=? AND status='published'",slug).first();
+    if(!article)return fail('Không tìm thấy bài viết.',404);
+    const already=await q(db,'SELECT 1 AS yes FROM article_likes WHERE article_id=? AND user_id=?',article.id,user.id).first();
+    if(already)await q(db,'DELETE FROM article_likes WHERE article_id=? AND user_id=?',article.id,user.id).run();
+    else await q(db,'INSERT INTO article_likes(article_id,user_id) VALUES(?,?)',article.id,user.id).run();
+    const count=await q(db,'SELECT COUNT(*) AS n FROM article_likes WHERE article_id=?',article.id).first();
+    return json({liked:!already,total:Number(count.n)});
+  }
+  const moderateComment=path.match(/^\/api\/editor\/comments\/([0-9a-f-]{36})\/moderate$/);
+  if(moderateComment&&req.method==='POST'){
+    if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const body=await parseJson(req),status=trim(body.status,30);
+    if(!['visible','hidden','deleted'].includes(status))return fail('Trạng thái không hợp lệ.',400);
+    await q(db,'UPDATE article_comments SET status=? WHERE id=?',status,moderateComment[1]).run();
+    await audit(db,user.id,'moderate','comment',moderateComment[1],{status});
+    return json({ok:true});
+  }
+  if(path==='/api/editor/comments'&&req.method==='GET'){
+    if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const rows=await db.prepare("SELECT c.id,c.body,c.status,c.created_at,a.title AS article_title,u.display_name AS author FROM article_comments c JOIN articles a ON a.id=c.article_id LEFT JOIN users u ON u.id=c.user_id ORDER BY c.created_at DESC LIMIT 200").all();
+    return json({items:rows.results});
   }
   return fail('Không tìm thấy API.',404);
 }

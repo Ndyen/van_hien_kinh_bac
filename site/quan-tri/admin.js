@@ -14,7 +14,7 @@ async function request(path,{method='GET',data,body,headers={}}={}){
  return payload;
 }
 function formValues(form){return Object.fromEntries(new FormData(form).entries())}
-function show(){const signed=!!me,editor=me&&['editor','admin'].includes(me.role);$('#authPanel').hidden=signed;$('#accountPanel').hidden=!signed;$('#editorPanel').hidden=!editor;if(signed){$('#who').textContent=me.display_name;$('#role').textContent='Vai trò: '+me.role}}
+function show(){const signed=!!me,editor=me&&['editor','admin'].includes(me.role);$('#authPanel').hidden=signed;$('#accountPanel').hidden=!signed;$('#editorPanel').hidden=!editor;$('#usersTabBtn').hidden=!(me&&me.role==='admin');if(signed){$('#who').textContent=me.display_name;$('#role').textContent='Vai trò: '+me.role}}
 async function refreshSession(){
  try{const result=await request('session');me=result.user;show();if(me&&['editor','admin'].includes(me.role))await loadEditor();status(me?'Đã đăng nhập an toàn.':'Đăng nhập hoặc đăng ký để đóng góp tư liệu.')}
  catch(err){me=null;show();status('Không thể kết nối hệ thống quản trị: '+err.message,true)}
@@ -37,5 +37,50 @@ $('#articleForm').addEventListener('submit',async event=>{event.preventDefault()
 $('#placeForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;try{await request('editor/places',{method:'POST',data:formValues(form)});form.reset();status('Đã lưu hồ sơ địa danh dạng bản nháp.')}catch(err){status(err.message,true)}});
 $('#sourceForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,values=formValues(form);values.publication_year=values.publication_year?Number(values.publication_year):null;try{await request('editor/references',{method:'POST',data:values});form.reset();status('Đã lưu nguồn tham khảo.')}catch(err){status(err.message,true)}});
 $('#mediaForm').addEventListener('submit',async event=>{event.preventDefault();const file=$('#mediaFile').files[0];if(!file)return;if(file.size>8*1024*1024)return status('Tệp vượt 8 MB.',true);try{const result=await request('editor/media',{method:'PUT',body:file,headers:{'Content-Type':file.type}});event.currentTarget.reset();status('Tải lên thành công, trạng thái private. Mã tư liệu: '+result.id)}catch(err){status(err.message,true)}});
-document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',async()=>{document.querySelectorAll('[data-tab]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const name=button.dataset.tab;document.querySelectorAll('.editor-tab').forEach(tab=>tab.hidden=tab.id!=='tab'+name.charAt(0).toUpperCase()+name.slice(1));if(name==='contributions'){try{const {items}=await request('editor/contributions');$('#contributionRows').innerHTML=items.length?items.map(v=>'<div class="item"><strong>'+esc(v.title)+'</strong><p>'+esc(v.status)+' · '+esc(v.created_at)+'</p><p>'+esc(JSON.parse(v.submission_json||'{}').description||'')+'</p><div class="toolbar"><button class="filter" data-moderate="'+esc(v.id)+'" data-next="in_review">Đang xem</button><button class="filter" data-moderate="'+esc(v.id)+'" data-next="accepted">Chấp nhận</button><button class="filter" data-moderate="'+esc(v.id)+'" data-next="rejected">Từ chối</button></div></div>').join(''):'<p>Chưa có tư liệu đóng góp.</p>';$('#contributionRows').querySelectorAll('[data-moderate]').forEach(btn=>btn.onclick=async()=>{try{await request('editor/contributions/'+btn.dataset.moderate,{method:'PATCH',data:{status:btn.dataset.next,review_note:''}});button.click();status('Đã cập nhật trạng thái tư liệu.')}catch(err){status(err.message,true)}})}catch(err){status(err.message,true)}}}));
+document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',async()=>{document.querySelectorAll('[data-tab]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const name=button.dataset.tab;document.querySelectorAll('.editor-tab').forEach(tab=>tab.hidden=tab.id!=='tab'+name.charAt(0).toUpperCase()+name.slice(1));if(name==='users'&&me?.role==='admin')await loadUsers();if(name==='comments')await loadComments();if(name==='links')await loadLinks();if(name==='rights')await loadRights();if(name==='contributions'){try{const {items}=await request('editor/contributions');$('#contributionRows').innerHTML=items.length?items.map(v=>'<div class="item"><strong>'+esc(v.title)+'</strong><p>'+esc(v.status)+' · '+esc(v.created_at)+'</p><p>'+esc(JSON.parse(v.submission_json||'{}').description||'')+'</p><div class="toolbar"><button class="filter" data-moderate="'+esc(v.id)+'" data-next="in_review">Đang xem</button><button class="filter" data-moderate="'+esc(v.id)+'" data-next="accepted">Chấp nhận</button><button class="filter" data-moderate="'+esc(v.id)+'" data-next="rejected">Từ chối</button></div></div>').join(''):'<p>Chưa có tư liệu đóng góp.</p>';$('#contributionRows').querySelectorAll('[data-moderate]').forEach(btn=>btn.onclick=async()=>{try{await request('editor/contributions/'+btn.dataset.moderate,{method:'PATCH',data:{status:btn.dataset.next,review_note:''}});button.click();status('Đã cập nhật trạng thái tư liệu.')}catch(err){status(err.message,true)}})}catch(err){status(err.message,true)}}}));
 refreshSession();
+
+async function loadUsers(){
+ try{const {items}=await request('editor/users');
+  $('#userRows').innerHTML=items.map(u=>'<div class="item"><strong>'+esc(u.display_name)+'</strong><p>'+esc(u.email)+' · '+esc(u.role)+' · '+esc(u.status)+'</p><div class="toolbar"><select aria-label="Quyền" data-role="'+esc(u.id)+'">'+['member','editor','admin'].map(role=>'<option value="'+role+'" '+(u.role===role?'selected':'')+'>'+role+'</option>').join('')+'</select><select data-status="'+esc(u.id)+'" aria-label="Trạng thái"><option value="active">Hoạt động</option><option value="suspended" '+(u.status==='suspended'?'selected':'')+'>Tạm khóa</option></select><button class="filter" data-save-user="'+esc(u.id)+'" '+(me?.id===u.id?'disabled':'')+'>Lưu quyền</button></div></div>').join('');
+  $('#userRows').querySelectorAll('[data-save-user]').forEach(b=>b.onclick=async()=>{
+    const key=b.dataset.saveUser,role=$('[data-role="'+key+'"]').value,state=$('[data-status="'+key+'"]').value;
+    if(!confirm('Thay đổi quyền/trạng thái thành viên?'))return;
+    try{await request('editor/users/'+key,{method:'PATCH',data:{role,status:state}});await loadUsers();status('Đã cập nhật quyền thành viên.')}
+    catch(e){status(e.message,true)}
+  });
+ }catch(e){status(e.message,true)}
+}
+async function loadComments(){
+ try{const {items}=await request('editor/comments');
+ $('#commentRows').innerHTML=items.length?items.map(c=>'<div class="item"><strong>'+esc(c.article_title)+'</strong><p>'+esc(c.author||'Thành viên')+' · '+esc(c.status)+'</p><p>'+esc(c.body)+'</p><div class="toolbar"><button class="filter" data-comment="'+esc(c.id)+'" data-state="visible">Hiện</button><button class="filter" data-comment="'+esc(c.id)+'" data-state="hidden">Ẩn</button><button class="filter" data-comment="'+esc(c.id)+'" data-state="deleted">Gỡ</button></div></div>').join(''):'<p>Chưa có bình luận.</p>';
+ $('#commentRows').querySelectorAll('[data-comment]').forEach(b=>b.onclick=async()=>{try{await request('editor/comments/'+b.dataset.comment+'/moderate',{method:'POST',data:{status:b.dataset.state}});await loadComments();status('Đã kiểm duyệt bình luận.')}catch(e){status(e.message,true)}});
+ }catch(e){status(e.message,true)}
+}
+async function loadLinks(){
+ try{const {items}=await request('editor/references');
+ $('#linkArticle').innerHTML=articles.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.title)+'</option>').join('');
+ $('#linkReference').innerHTML=items.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.title)+' · '+esc(r.source_kind)+'</option>').join('');
+ }catch(e){status(e.message,true)}
+}
+$('#linkForm').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,values=formValues(form);
+ try{await request('editor/articles/'+values.article_id+'/references',{method:'POST',data:{reference_id:values.reference_id,citation_note:values.citation_note}});status('Đã gắn nguồn vào bài viết.')}catch(err){status(err.message,true)}
+});
+async function loadRights(){
+ try{const {items}=await request('editor/media');
+ $('#mediaRows').innerHTML=items.length?items.map(m=>'<div class="item"><strong>'+esc(m.mime_type)+' · '+esc(m.id)+'</strong><p>'+esc(m.status)+' · '+esc(m.license_name||'Chưa có giấy phép')+'</p><div class="toolbar"><button class="filter" data-rights="'+esc(m.id)+'">Khai báo quyền</button>'+(me?.role==='admin'?'<button class="filter" data-publish-media="'+esc(m.id)+'">Công khai</button>':'')+'</div></div>').join(''):'<p>Chưa có tư liệu tải lên.</p>';
+ $('#mediaRows').querySelectorAll('[data-rights]').forEach(b=>b.onclick=()=>{$('#rightsMediaId').value=b.dataset.rights;$('#rightsForm').scrollIntoView({behavior:'smooth'})});
+ $('#mediaRows').querySelectorAll('[data-publish-media]').forEach(b=>b.onclick=async()=>{if(!confirm('Đã kiểm tra đầy đủ tác quyền và được phép công khai?'))return;try{await request('editor/media/'+b.dataset.publishMedia+'/publish',{method:'POST',data:{}});status('Đã công khai tư liệu.');await loadRights()}catch(e){status(e.message,true)}});
+ }catch(e){status(e.message,true)}
+}
+$('#rightsForm').addEventListener('submit',async e=>{e.preventDefault();const values=formValues(e.currentTarget),key=values.media_id;delete values.media_id;
+ try{await request('editor/media/'+key+'/rights',{method:'PATCH',data:values});status('Đã lưu thông tin quyền sử dụng.');await loadRights()}catch(err){status(err.message,true)}
+});
+
+$('#bootstrapForm').addEventListener('submit',async event=>{
+ event.preventDefault();const form=event.currentTarget,values=formValues(form),token=values.bootstrap_token;delete values.bootstrap_token;
+ const button=form.querySelector('button');button.disabled=true;
+ try{await request('auth/bootstrap',{method:'POST',data:values,headers:{'X-Bootstrap-Token':token}});status('Đã khởi tạo quản trị viên đầu tiên. Hãy đăng nhập và gỡ ADMIN_BOOTSTRAP_TOKEN khỏi Cloudflare sau khi kiểm tra.');form.reset()}
+ catch(e){status(e.message,true)}
+ finally{button.disabled=false}
+});
