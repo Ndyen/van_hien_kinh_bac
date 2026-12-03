@@ -8,7 +8,7 @@ async function api(path,{method='GET',body}={}){
  if(!response.ok)throw Error(data.error||'HTTP '+response.status);
  return data;
 }
-export function mountCommunity(){
+export async function mountCommunity(){
 const root=document.querySelector('#app article.article');
 const match=location.pathname.match(/^\/bai-viet\/([a-z0-9-]+)\/?$/);
 if(root&&match){
