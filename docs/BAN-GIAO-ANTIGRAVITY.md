@@ -52,3 +52,10 @@
 ## 8. Bổ sung thiết kế D1 V1.1
 
 Đã chuẩn bị `migrations/0001_initial.sql`, `migrations/0002_categories.sql`, `tests/test_migrations.py` và `docs/THIET-KE-D1.md`. Đây là thiết kế độc lập, **chưa tạo/triển khai D1**. Đọc tài liệu thiết kế trước khi lập trình CMS và chỉ áp dụng migration cho database mới, không bao giờ dùng `daitrach-db`.
+
+
+## 9. CMS code đã thêm
+- `site/cms-api.js` chứa API auth, nội dung, địa danh, nguồn, đóng góp và media; `site/quan-tri/` chứa giao diện biên tập.
+- `tests/cms.test.mjs` là test API tích hợp SQLite Node 22; không sử dụng DB production.
+- `migrations/0003_request_limits.sql` bổ sung bảng rate limiting.
+- Các chức năng CMS mới **chưa được kiểm thử trên Cloudflare production**, không công bố đã hoạt động thực tế cho đến khi Antigravity tạo D1/R2 riêng, đặt secret, chạy migration và test Wrangler local.
