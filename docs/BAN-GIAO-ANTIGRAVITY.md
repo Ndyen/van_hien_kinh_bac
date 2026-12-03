@@ -59,3 +59,10 @@
 - `tests/cms.test.mjs` là test API tích hợp SQLite Node 22; không sử dụng DB production.
 - `migrations/0003_request_limits.sql` bổ sung bảng rate limiting.
 - Các chức năng CMS mới **chưa được kiểm thử trên Cloudflare production**, không công bố đã hoạt động thực tế cho đến khi Antigravity tạo D1/R2 riêng, đặt secret, chạy migration và test Wrangler local.
+
+
+## 10. Hoàn thiện giao diện và cộng đồng
+- `migrations/0004_community.sql` gồm bình luận và yêu thích bài viết.
+- `site/public-community.js` hiển thị bình luận, yêu thích, tham khảo công khai.
+- `site/quan-tri/` hỗ trợ quản trị thành viên, kiểm duyệt bình luận, gắn nguồn dẫn, bản quyền tư liệu.
+- `docs/NGHIEM-THU-V11.md` là bảng nghiệm thu theo phạm vi được lập trình; GitHub Actions chưa chứng minh production.

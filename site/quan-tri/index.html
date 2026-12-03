@@ -12,6 +12,16 @@
  <section class="panel" id="authPanel" hidden>
   <h2>Đăng nhập</h2>
   <form id="loginForm"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required></label><button class="btn">Đăng nhập</button></form>
+  <details><summary>Khởi tạo quản trị viên lần đầu (chỉ quản trị hệ thống)</summary>
+   <p>Chỉ thực hiện trên database mới, sau khi cấu hình ADMIN_BOOTSTRAP_TOKEN trong Cloudflare Secret. Mã bí mật không được lưu trong trình duyệt.</p>
+   <form id="bootstrapForm">
+    <label>Họ tên quản trị<input name="display_name" required></label>
+    <label>Email quản trị<input name="email" type="email" required></label>
+    <label>Mật khẩu mạnh (ít nhất 16 ký tự)<input name="password" type="password" minlength="16" required autocomplete="new-password"></label>
+    <label>Mã khởi tạo bí mật<input name="bootstrap_token" type="password" required autocomplete="off"></label>
+    <button class="btn">Khởi tạo duy nhất một lần</button>
+   </form>
+  </details>
   <details><summary>Đăng ký thành viên</summary><form id="registerForm">
     <label>Họ tên hiển thị<input name="display_name" maxlength="100" required></label>
     <label>Email<input name="email" type="email" autocomplete="email" required></label>
@@ -34,6 +44,10 @@
    <button data-tab="places" class="filter" aria-pressed="false">Địa danh</button>
    <button data-tab="sources" class="filter" aria-pressed="false">Nguồn tham khảo</button>
    <button data-tab="media" class="filter" aria-pressed="false">Tải tư liệu</button>
+   <button data-tab="links" class="filter" aria-pressed="false">Liên kết nguồn</button>
+   <button data-tab="rights" class="filter" aria-pressed="false">Bản quyền tư liệu</button>
+   <button data-tab="comments" class="filter" aria-pressed="false">Kiểm duyệt bình luận</button>
+   <button data-tab="users" class="filter" aria-pressed="false" id="usersTabBtn">Thành viên</button>
   </nav>
   <div id="tabArticles" class="editor-tab">
    <h2>Danh sách bài viết</h2><div id="articleRows"></div>
@@ -65,6 +79,25 @@
     <label>Ghi chú kiểm chứng<textarea name="verification_note" rows="4"></textarea></label><button class="btn">Lưu nguồn tham khảo</button></form>
   </div>
   <div id="tabMedia" class="editor-tab" hidden><h2>Kho tư liệu số</h2><p>Tệp tải lên chỉ lưu riêng tư. Chưa có chức năng công khai tư liệu cho đến khi hoàn thiện khai báo bản quyền.</p><form id="mediaForm"><label>Ảnh JPG/PNG/WebP hoặc PDF, tối đa 8 MB<input type="file" id="mediaFile" accept="image/jpeg,image/png,image/webp,application/pdf" required></label><button class="btn">Tải lên kho riêng</button></form></div>
+
+  <div id="tabLinks" class="editor-tab" hidden>
+    <h2>Liên kết bài viết với tư liệu tham khảo</h2>
+    <form id="linkForm"><label>Bài viết<select name="article_id" id="linkArticle" required></select></label>
+    <label>Nguồn tham khảo<select name="reference_id" id="linkReference" required></select></label>
+    <label>Ghi chú trích dẫn<textarea name="citation_note" maxlength="2000" rows="3"></textarea></label>
+    <button class="btn">Gắn nguồn vào bài viết</button></form>
+  </div>
+  <div id="tabRights" class="editor-tab" hidden>
+   <h2>Rà soát bản quyền tư liệu</h2><div id="mediaRows"></div>
+   <form id="rightsForm"><label>Mã tư liệu<input name="media_id" id="rightsMediaId" required readonly></label>
+    <label>Tác giả / người tạo<input name="creator_credit" maxlength="200"></label><label>Chủ sở hữu<input name="owner_credit" maxlength="200"></label>
+    <label>Giấy phép / văn bản cho phép<input name="license_name" required></label>
+    <label>Căn cứ quyền công bố<textarea name="rights_note" rows="3" maxlength="2000" required></textarea></label>
+    <label>Mô tả / chú thích<textarea name="description" rows="3"></textarea></label>
+    <button class="btn">Lưu quyền sử dụng</button></form>
+  </div>
+  <div id="tabComments" class="editor-tab" hidden><h2>Kiểm duyệt bình luận</h2><div id="commentRows"></div></div>
+  <div id="tabUsers" class="editor-tab" hidden><h2>Thành viên và phân quyền</h2><div id="userRows"></div><p class="lead">Chỉ quản trị viên được cấp quyền biên tập viên và khóa tài khoản.</p></div>
  </section>
 </main><footer class="footer"><div class="wrap"><strong>Văn hiến Kinh Bắc</strong> · Kênh quản trị độc lập, chỉ truy cập API qua phiên đăng nhập riêng.</div></footer>
 </body></html>

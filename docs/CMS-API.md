@@ -10,6 +10,8 @@
 
 ## API đã viết
 
+Các phần mở rộng: quản trị quyền thành viên, gắn tài liệu tham khảo vào bài viết, bình luận, yêu thích, kiểm duyệt, khai báo quyền sử dụng media và xuất bản.
+
 - \`GET /api/health\`, \`/api/categories\`, \`/api/places\`, \`/api/articles\`, \`/api/articles/:slug\`.
 - \`GET /api/session\`, \`POST /api/auth/register\`, \`/api/auth/login\`, \`/api/auth/logout\`.
 - \`POST /api/auth/bootstrap\` với secret header \`X-Bootstrap-Token\`, chỉ khi chưa có admin.
@@ -25,7 +27,7 @@
 - Server-side roles, 12+ ký tự member, 16+ ký tự bootstrap admin; rate limits per IP hash for login/registration/submission.
 - Content defaults to draft; role editor không được publish. Bài research không được xuất bản nếu nguồn ở trạng thái unverified.
 - Uploaded media starts private; PDF / JPEG / PNG / WebP magic bytes validated; R2 object accessible only through checked API.
-- Published media requires rights metadata, currently there is **no UI to edit license_name/rights_note**; add secured update metadata endpoint before enabling publish.
+- Published media requires rights metadata, UI quản trị có form khai báo giấy phép và căn cứ quyền sử dụng; vẫn cần kiểm tra hồ sơ giấy tờ thực tế trước khi công bố.
 - Roles admin/editor cấp bằng thao tác D1 được kiểm soát trong giai đoạn này; tuyệt đối không mở API tự nâng vai trò.
 
 ## Cần triển khai/kiểm thử trước production
