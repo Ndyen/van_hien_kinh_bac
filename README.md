@@ -26,3 +26,11 @@ Không dùng tài nguyên của `Ndyen/daitrach-oi`, đặc biệt là database 
 ## Bàn giao
 
 Xem [docs/BAN-GIAO-ANTIGRAVITY.md](docs/BAN-GIAO-ANTIGRAVITY.md) để chạy thử, cấu hình Cloudflare gói Free, kiểm thử production và triển khai các giai đoạn tiếp theo.
+
+## Hệ thống CMS V1.1 (đã viết mã, chưa cấp binding Cloudflare)
+- API D1 xác thực, đăng ký thành viên, bootstrap quản trị, phân quyền, bài viết, nguồn tham khảo, địa danh, tiếp nhận tư liệu và upload R2 riêng.
+- Giao diện biên tập `/quan-tri/` hoạt động sau khi cấu hình D1 riêng, migration và secret khởi tạo admin.
+- Migrations `0001_initial.sql`, `0002_categories.sql`, `0003_request_limits.sql`.
+- `npm test` có bài kiểm tra API tích hợp bằng SQLite `node:sqlite` (Node.js 22+); không cần bí mật Cloudflare khi chạy local.
+- Không tự ý triển khai CMS production trước khi kiểm thử Wrangler và cấu hình bảo mật.
+- Xem [docs/CMS-API.md](docs/CMS-API.md) và [docs/BAN-GIAO-ANTIGRAVITY.md](docs/BAN-GIAO-ANTIGRAVITY.md).

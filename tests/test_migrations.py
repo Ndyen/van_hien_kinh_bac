@@ -10,6 +10,7 @@ def create_db():
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript((ROOT / "migrations/0001_initial.sql").read_text(encoding="utf-8"))
     db.executescript((ROOT / "migrations/0002_categories.sql").read_text(encoding="utf-8"))
+    db.executescript((ROOT / "migrations/0003_request_limits.sql").read_text(encoding="utf-8"))
     return db
 
 class MigrationsTest(unittest.TestCase):
@@ -17,7 +18,7 @@ class MigrationsTest(unittest.TestCase):
         with create_db() as db:
             names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             required = {"users", "sessions", "categories", "places", "articles", "references_catalog",
-                        "article_references", "media", "article_media", "revisions", "contributions", "audit_logs"}
+                        "article_references", "media", "article_media", "revisions", "contributions", "audit_logs", "request_limits"}
             self.assertTrue(required.issubset(names))
 
     def test_seed_categories_idempotent(self):
