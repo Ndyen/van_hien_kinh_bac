@@ -91,6 +91,10 @@ test('bootstrap admin once, manage posts, verify publish policy and SSR',async()
  let edit=await f.request('/api/editor/articles/'+post.payload.id,{method:'PATCH',cookie,body:{
   title:'Bài viết thử',slug:'bai-viet-thu',body:'Dòng thứ nhất\nDòng thứ hai',summary:'Tóm tắt thử',category_id:'lich-su',content_type:'research',source_status:'verified'}});
  assert.equal(edit.res.status,200,JSON.stringify(edit.payload));
+ const cited=await f.request('/api/editor/references',{method:'POST',cookie,body:{title:'Nguồn thử nghiệm trong môi trường test',source_kind:'primary'}});
+ assert.equal(cited.res.status,201);
+ const connected=await f.request('/api/editor/articles/'+post.payload.id+'/references',{method:'POST',cookie,body:{reference_id:cited.payload.id,citation_note:'Nguồn phục vụ kiểm thử'}});
+ assert.equal(connected.res.status,200);
  publish=await f.request('/api/editor/articles/'+post.payload.id+'/publish',{method:'POST',cookie,body:{}});
  assert.equal(publish.res.status,200,JSON.stringify(publish.payload));
  const publicAfter=await f.request('/api/articles/bai-viet-thu');
