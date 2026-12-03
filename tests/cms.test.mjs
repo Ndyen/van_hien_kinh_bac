@@ -179,4 +179,37 @@ test('R2 media stored private then requires rights to publish',async()=>{
  assert.equal(published.res.status,200);
  const publicAccess=await f.request('/api/media/'+mediaId);
  assert.equal(publicAccess.res.status,200);assert.equal(publicAccess.res.headers.get('Content-Type'),'image/png');
+ assert.equal(publicAccess.res.headers.get('Content-Security-Policy'),"default-src 'none'; sandbox");
+});
+test('conflict/404 handling, URL validation, and /quan-tri/ cache headers',async()=>{
+ const f=fixture();
+ await f.request('/api/auth/bootstrap',{method:'POST',headers:{'X-Bootstrap-Token':'one-time-bootstrap-token-long-enough'},body:{email:'ops@example.test',display_name:'Ops Admin',password:'strong-ops-admin-password-2026'}});
+ const login=await f.request('/api/auth/login',{method:'POST',body:{email:'ops@example.test',password:'strong-ops-admin-password-2026'}});
+ const cookie=login.cookie;
+ // Duplicate article slug returns 409
+ const a1=await f.request('/api/editor/articles',{method:'POST',cookie,body:{title:'Bài 1',slug:'trung-slug',body:'Nội dung 1',category_id:'lich-su',content_type:'editorial',source_status:'unverified'}});
+ assert.equal(a1.res.status,201);
+ const a2=await f.request('/api/editor/articles',{method:'POST',cookie,body:{title:'Bài 2',slug:'trung-slug',body:'Nội dung 2',category_id:'lich-su',content_type:'editorial',source_status:'unverified'}});
+ assert.equal(a2.res.status,409);
+ // Publish editorial article and verify homepage SSR includes it
+ const pub=await f.request('/api/editor/articles/'+a1.payload.id+'/publish',{method:'POST',cookie,body:{}});
+ assert.equal(pub.res.status,200);
+ const home=await f.request('/');
+ assert.match(await home.res.text(),/Bài 1/);
+ // Invalid source_url rejected
+ const badRef=await f.request('/api/editor/references',{method:'POST',cookie,body:{title:'Nguồn xấu',source_kind:'primary',source_url:'javascript:alert(1)'}});
+ assert.equal(badRef.res.status,400);
+ // Missing reference_id / place / contribution / comment return 404
+ const missingId='00000000-0000-0000-0000-000000000099';
+ assert.equal((await f.request('/api/editor/articles/'+a1.payload.id+'/references',{method:'POST',cookie,body:{reference_id:missingId}})).res.status,404);
+ assert.equal((await f.request('/api/editor/places/'+missingId+'/publish',{method:'POST',cookie,body:{}})).res.status,404);
+ assert.equal((await f.request('/api/editor/contributions/'+missingId,{method:'PATCH',cookie,body:{status:'accepted'}})).res.status,404);
+ assert.equal((await f.request('/api/editor/comments/'+missingId+'/moderate',{method:'POST',cookie,body:{status:'hidden'}})).res.status,404);
+ // Place create + duplicate 409 + publish 200
+ const p1=await f.request('/api/editor/places',{method:'POST',cookie,body:{title:'Làng thử',slug:'lang-thu',kind:'village'}});
+ assert.equal(p1.res.status,201);
+ const p2=await f.request('/api/editor/places',{method:'POST',cookie,body:{title:'Làng thử 2',slug:'lang-thu',kind:'village'}});
+ assert.equal(p2.res.status,409);
+ const pPub=await f.request('/api/editor/places/'+p1.payload.id+'/publish',{method:'POST',cookie,body:{}});
+ assert.equal(pPub.res.status,200);
 });

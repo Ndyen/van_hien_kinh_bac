@@ -64,13 +64,13 @@
    </form>
   </div>
   <div id="tabContributions" class="editor-tab" hidden><h2>Đóng góp chờ xét duyệt</h2><div id="contributionRows"></div></div>
-  <div id="tabPlaces" class="editor-tab" hidden><h2>Hồ sơ địa danh</h2><form id="placeForm">
+  <div id="tabPlaces" class="editor-tab" hidden><h2>Hồ sơ địa danh</h2><div id="placeRows"></div><h3>Thêm hồ sơ địa danh mới</h3><form id="placeForm">
     <div class="two"><label>Tên địa danh<input name="title" required></label><label>Slug<input name="slug" pattern="[a-z0-9-]{2,120}" required></label></div>
     <label>Phân loại<select name="kind"><option value="village">Làng</option><option value="heritage">Di tích</option><option value="district">Địa bàn</option><option value="region">Vùng</option><option value="other">Khác</option></select></label>
     <label>Địa danh truyền thống<input name="traditional_name"></label><label>Tên hành chính hiện nay<input name="modern_name"></label><label>Ghi chú địa danh<textarea name="location_note"></textarea></label>
     <button class="btn">Lưu hồ sơ nháp</button></form>
   </div>
-  <div id="tabSources" class="editor-tab" hidden><h2>Danh mục tài liệu tham khảo</h2><form id="sourceForm">
+  <div id="tabSources" class="editor-tab" hidden><h2>Danh mục tài liệu tham khảo</h2><div id="sourceRows"></div><h3>Thêm nguồn tham khảo mới</h3><form id="sourceForm">
     <label>Nhan đề<input name="title" required></label><label>Tác giả/chủ thể<input name="creator"></label><div class="two">
     <label>Loại nguồn<select name="source_kind"><option value="primary">Nguồn gốc</option><option value="secondary">Nguồn nghiên cứu</option><option value="oral">Truyền khẩu</option><option value="visual">Hình ảnh</option><option value="other">Khác</option></select></label>
     <label>Năm công bố (nếu đã xác minh)<input name="publication_year" type="number" min="0" max="2200"></label></div>
@@ -78,7 +78,7 @@
     <label>URL nguồn (nếu có)<input name="source_url" type="url"></label>
     <label>Ghi chú kiểm chứng<textarea name="verification_note" rows="4"></textarea></label><button class="btn">Lưu nguồn tham khảo</button></form>
   </div>
-  <div id="tabMedia" class="editor-tab" hidden><h2>Kho tư liệu số</h2><p>Tệp tải lên chỉ lưu riêng tư. Chưa có chức năng công khai tư liệu cho đến khi hoàn thiện khai báo bản quyền.</p><form id="mediaForm"><label>Ảnh JPG/PNG/WebP hoặc PDF, tối đa 8 MB<input type="file" id="mediaFile" accept="image/jpeg,image/png,image/webp,application/pdf" required></label><button class="btn">Tải lên kho riêng</button></form></div>
+  <div id="tabMedia" class="editor-tab" hidden><h2>Kho tư liệu số</h2><p id="mediaNotice">Tệp tải lên mặc định ở trạng thái riêng tư (private). Khai báo bản quyền và công khai tại mục <strong>Bản quyền tư liệu</strong>.</p><form id="mediaForm"><label>Ảnh JPG/PNG/WebP hoặc PDF, tối đa 8 MB<input type="file" id="mediaFile" accept="image/jpeg,image/png,image/webp,application/pdf" required></label><button class="btn">Tải lên kho riêng</button></form></div>
 
   <div id="tabLinks" class="editor-tab" hidden>
     <h2>Liên kết bài viết với tư liệu tham khảo</h2>

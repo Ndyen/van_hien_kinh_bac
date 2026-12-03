@@ -23,7 +23,7 @@ Các phần mở rộng: quản trị quyền thành viên, gắn tài liệu th
 ## An toàn
 
 - Same-origin required on all mutations, session Cookie HttpOnly/SameSite Strict/Secure for HTTPS.
-- PBKDF2-SHA256 210k iterations; SHA-256 of random session token stored in D1.
+- PBKDF2-SHA256 100k iterations (giới hạn tối đa của Cloudflare Workers Web Crypto); SHA-256 of random session token stored in D1.
 - Server-side roles, 12+ ký tự member, 16+ ký tự bootstrap admin; rate limits per IP hash for login/registration/submission.
 - Content defaults to draft; role editor không được publish. Bài research không được xuất bản nếu nguồn ở trạng thái unverified.
 - Uploaded media starts private; PDF / JPEG / PNG / WebP magic bytes validated; R2 object accessible only through checked API.

@@ -16,6 +16,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+      - name: Apply D1 migrations locally
+        run: npx wrangler d1 migrations apply van-hien-kinh-bac-db --local
       - name: Boot real Wrangler Pages runtime
         shell: bash
         run: |
@@ -50,7 +52,7 @@ jobs:
           curl -fsS "$root/robots.txt" -o /tmp/vhkb-robots.txt
           grep -q 'sitemap.xml' /tmp/vhkb-robots.txt
           test "$(curl -s -o /dev/null -w '%{http_code}' "$root/not-a-real-page/")" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$root/api/categories")" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$root/api/categories")" = 200
           echo "Wrangler local runtime smoke: PASS"
       - name: Wrangler logs on failure
         if: failure()

@@ -7,7 +7,7 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'
 const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const digest=async v=>hex(await crypto.subtle.digest('SHA-256',enc.encode(v)));
 const passwordHash=async (pass,salt)=>hex(await crypto.subtle.deriveBits(
-  {name:'PBKDF2',salt:enc.encode(salt),iterations:210000,hash:'SHA-256'},
+  {name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},
   await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveBits']),256));
 const safeEqual=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0};
 const q=(db,sql,...args)=>db.prepare(sql).bind(...args);
@@ -110,6 +110,8 @@ async function handler(req,env,url){
   }
   if(path==='/api/auth/bootstrap'&&req.method==='POST'){
     if(!env.ADMIN_BOOTSTRAP_TOKEN)return fail('Chưa cấu hình mã khởi tạo quản trị.',503);
+    const ip=await digest(req.headers.get('CF-Connecting-IP')||'local');
+    if(!await rateLimit(db,'bootstrap:'+ip,5,3600))return fail('Đã vượt giới hạn thử khởi tạo quản trị.',429);
     const token=trim(req.headers.get('X-Bootstrap-Token'),300);
     if(!safeEqual(token,env.ADMIN_BOOTSTRAP_TOKEN))return fail('Không có quyền.',403);
     const existing=await q(db,"SELECT id FROM users WHERE role='admin' LIMIT 1").first();
@@ -117,8 +119,10 @@ async function handler(req,env,url){
     const body=await parseJson(req),email=trim(body.email,254).toLowerCase(),pass=body.password,display=trim(body.display_name,100);
     if(!emailOk(email)||!display||typeof pass!=='string'||pass.length<16||pass.length>128)return fail('Email hoặc mật khẩu quản trị không hợp lệ (tối thiểu 16 ký tự).',400);
     const salt=random(),userid=id();
-    await q(db,"INSERT INTO users(id,email,display_name,password_hash,password_salt,role,status) VALUES(?,?,?,?,?,'admin','active')",
-      userid,email,display,await passwordHash(pass,salt),salt).run();
+    try{
+      await q(db,"INSERT INTO users(id,email,display_name,password_hash,password_salt,role,status) VALUES(?,?,?,?,?,'admin','active')",
+        userid,email,display,await passwordHash(pass,salt),salt).run();
+    }catch(e){if(String(e).includes('UNIQUE'))return fail('Email đã được đăng ký.',409);throw e}
     await audit(db,userid,'bootstrap','user',userid);
     return json({ok:true},201);
   }
@@ -144,8 +148,14 @@ async function handler(req,env,url){
   if(path==='/api/editor/articles'&&req.method==='POST'){
     if(!ownRole(user,'editor','admin'))return fail('Không có quyền biên tập.',403);
     const data=sanitizeArticle(await parseJson(req)),articleId=id();
-    await q(db,"INSERT INTO articles(id,slug,title,summary,body,category_id,place_id,author_id,author_credit,status,content_type,source_status) VALUES(?,?,?,?,?,?,?,?,?,'draft',?,?)",
-      articleId,data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,user.id,data.author_credit,data.content_type,data.source_status).run();
+    try{
+      await q(db,"INSERT INTO articles(id,slug,title,summary,body,category_id,place_id,author_id,author_credit,status,content_type,source_status) VALUES(?,?,?,?,?,?,?,?,?,'draft',?,?)",
+        articleId,data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,user.id,data.author_credit,data.content_type,data.source_status).run();
+    }catch(e){
+      if(String(e).includes('UNIQUE'))return fail('Đường dẫn (slug) bài viết đã tồn tại.',409);
+      if(String(e).includes('FOREIGN KEY'))return fail('Chuyên mục hoặc địa danh không tồn tại.',400);
+      throw e;
+    }
     const article=await q(db,'SELECT * FROM articles WHERE id=?',articleId).first();
     await revise(db,article,user.id,'Khởi tạo bài');
     await audit(db,user.id,'create','article',articleId);
@@ -159,8 +169,14 @@ async function handler(req,env,url){
     if(old.status==='published'&&user.role!=='admin')return fail('Chỉ quản trị viên được sửa bài đã xuất bản.',403);
     const data=sanitizeArticle(await parseJson(req),old);
     await revise(db,old,user.id,'Trước khi cập nhật');
-    await q(db,"UPDATE articles SET slug=?,title=?,summary=?,body=?,category_id=?,place_id=?,author_credit=?,content_type=?,source_status=?,status='draft',published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,data.author_credit,data.content_type,data.source_status,old.id).run();
+    try{
+      await q(db,"UPDATE articles SET slug=?,title=?,summary=?,body=?,category_id=?,place_id=?,author_credit=?,content_type=?,source_status=?,status='draft',published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+        data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,data.author_credit,data.content_type,data.source_status,old.id).run();
+    }catch(e){
+      if(String(e).includes('UNIQUE'))return fail('Đường dẫn (slug) bài viết đã tồn tại.',409);
+      if(String(e).includes('FOREIGN KEY'))return fail('Chuyên mục hoặc địa danh không tồn tại.',400);
+      throw e;
+    }
     await audit(db,user.id,'edit','article',old.id);
     return json({ok:true});
   }
@@ -198,21 +214,24 @@ async function handler(req,env,url){
   const contribution=path.match(/^\/api\/editor\/contributions\/([0-9a-f-]{36})$/);
   if(contribution&&req.method==='PATCH'){
     if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const existing=await q(db,'SELECT id FROM contributions WHERE id=?',contribution[1]).first();
+    if(!existing)return fail('Không tìm thấy tư liệu đóng góp.',404);
     const body=await parseJson(req),status=trim(body.status,30),note=trim(body.review_note,2000);
     if(!['in_review','accepted','rejected'].includes(status))return fail('Trạng thái không hợp lệ.',400);
     await q(db,'UPDATE contributions SET status=?,review_note=?,reviewer_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?',
-      status,note,user.id,contribution[1]).run();
-    await audit(db,user.id,'moderate','contribution',contribution[1],{status});
+      status,note,user.id,existing.id).run();
+    await audit(db,user.id,'moderate','contribution',existing.id,{status});
     return json({ok:true});
   }
   if(path==='/api/editor/references'&&req.method==='POST'){
     if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
-    const body=await parseJson(req),title=trim(body.title,400),kind=trim(body.source_kind,30);
+    const body=await parseJson(req),title=trim(body.title,400),kind=trim(body.source_kind,30),sourceUrl=trim(body.source_url,2000);
     if(!title||!['primary','secondary','oral','visual','other'].includes(kind))return fail('Thiếu nhan đề hoặc loại nguồn không hợp lệ.',400);
+    if(sourceUrl&&!/^https?:\/\//i.test(sourceUrl))return fail('URL nguồn phải bắt đầu bằng http:// hoặc https://.',400);
     const key=id();
     await q(db,'INSERT INTO references_catalog(id,title,creator,publication_year,publisher,source_url,archive_ref,source_kind,verification_note) VALUES(?,?,?,?,?,?,?,?,?)',
       key,title,trim(body.creator,200),Number.isInteger(body.publication_year)?body.publication_year:null,trim(body.publisher,200),
-      trim(body.source_url,2000),trim(body.archive_ref,500),kind,trim(body.verification_note,2000)).run();
+      sourceUrl,trim(body.archive_ref,500),kind,trim(body.verification_note,2000)).run();
     await audit(db,user.id,'create','reference',key);
     return json({id:key},201);
   }
@@ -221,16 +240,20 @@ async function handler(req,env,url){
     const body=await parseJson(req),slug=trim(body.slug,120),title=trim(body.title,250),kind=trim(body.kind,30);
     if(!validSlug(slug)||!title||!['region','district','village','heritage','other'].includes(kind))return fail('Dữ liệu địa danh không hợp lệ.',400);
     const key=id();
-    await q(db,"INSERT INTO places(id,slug,title,kind,traditional_name,modern_name,location_note,editorial_status) VALUES(?,?,?,?,?,?,?,'draft')",
-      key,slug,title,kind,trim(body.traditional_name,200),trim(body.modern_name,200),trim(body.location_note,2000)).run();
+    try{
+      await q(db,"INSERT INTO places(id,slug,title,kind,traditional_name,modern_name,location_note,editorial_status) VALUES(?,?,?,?,?,?,?,'draft')",
+        key,slug,title,kind,trim(body.traditional_name,200),trim(body.modern_name,200),trim(body.location_note,2000)).run();
+    }catch(e){if(String(e).includes('UNIQUE'))return fail('Slug địa danh đã tồn tại.',409);throw e}
     await audit(db,user.id,'create','place',key);
     return json({id:key},201);
   }
   const placeState=path.match(/^\/api\/editor\/places\/([0-9a-f-]{36})\/publish$/);
   if(placeState&&req.method==='POST'){
     if(!ownRole(user,'admin'))return fail('Chỉ quản trị viên được duyệt địa danh.',403);
-    await q(db,"UPDATE places SET editorial_status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?",placeState[1]).run();
-    await audit(db,user.id,'publish','place',placeState[1]);
+    const existing=await q(db,'SELECT id FROM places WHERE id=?',placeState[1]).first();
+    if(!existing)return fail('Không tìm thấy địa danh.',404);
+    await q(db,"UPDATE places SET editorial_status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?",existing.id).run();
+    await audit(db,user.id,'publish','place',existing.id);
     return json({ok:true});
   }
   if(path==='/api/editor/media'&&req.method==='PUT'){
@@ -310,8 +333,10 @@ async function handler(req,env,url){
     if(!ref)return fail('Cần chọn nguồn.',400);
     const row=await q(db,'SELECT id FROM articles WHERE id=?',articleReference[1]).first();
     if(!row)return fail('Không tìm thấy bài viết.',404);
-    await q(db,'INSERT OR REPLACE INTO article_references(article_id,reference_id,citation_note) VALUES(?,?,?)',row.id,ref,note).run();
-    await audit(db,user.id,'attach-source','article',row.id,{reference_id:ref});
+    const refRow=await q(db,'SELECT id FROM references_catalog WHERE id=?',ref).first();
+    if(!refRow)return fail('Không tìm thấy nguồn tham khảo.',404);
+    await q(db,'INSERT OR REPLACE INTO article_references(article_id,reference_id,citation_note) VALUES(?,?,?)',row.id,refRow.id,note).run();
+    await audit(db,user.id,'attach-source','article',row.id,{reference_id:refRow.id});
     return json({ok:true});
   }
   const publicReferences=path.match(/^\/api\/articles\/([a-z0-9-]+)\/references$/);
@@ -380,10 +405,12 @@ async function handler(req,env,url){
   const moderateComment=path.match(/^\/api\/editor\/comments\/([0-9a-f-]{36})\/moderate$/);
   if(moderateComment&&req.method==='POST'){
     if(!ownRole(user,'editor','admin'))return fail('Không có quyền.',403);
+    const existing=await q(db,'SELECT id FROM article_comments WHERE id=?',moderateComment[1]).first();
+    if(!existing)return fail('Không tìm thấy bình luận.',404);
     const body=await parseJson(req),status=trim(body.status,30);
     if(!['visible','hidden','deleted'].includes(status))return fail('Trạng thái không hợp lệ.',400);
-    await q(db,'UPDATE article_comments SET status=? WHERE id=?',status,moderateComment[1]).run();
-    await audit(db,user.id,'moderate','comment',moderateComment[1],{status});
+    await q(db,'UPDATE article_comments SET status=? WHERE id=?',status,existing.id).run();
+    await audit(db,user.id,'moderate','comment',existing.id,{status});
     return json({ok:true});
   }
   if(path==='/api/editor/comments'&&req.method==='GET'){

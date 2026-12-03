@@ -11,9 +11,12 @@ const SECURE_HEADERS = {
 };
 function secure(response,url){
   const headers=new Headers(response.headers);
-  for(const [key,value] of Object.entries(SECURE_HEADERS)) headers.set(key,value);
+  for(const [key,value] of Object.entries(SECURE_HEADERS)){
+    if(key==='Content-Security-Policy'&&headers.has(key))continue;
+    headers.set(key,value);
+  }
   if(url.protocol==='https:') headers.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');
-  if((headers.get('Content-Type')||'').includes('text/html')) headers.set('Cache-Control','public, max-age=60');
+  if((headers.get('Content-Type')||'').includes('text/html')&&!headers.has('Cache-Control')) headers.set('Cache-Control','public, max-age=60');
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 const articleUrl=(origin,a)=>origin+'/bai-viet/'+encodeURIComponent(a.slug)+'/';
@@ -42,25 +45,36 @@ function injectContent(html,content){
   if(!marker.test(html)) throw Error('Không tìm thấy marker APP-SERVER trong index.html');
   return html.replace(marker,'<!--APP-SERVER-START-->'+content+'<!--APP-SERVER-END-->');
 }
-function homeContent(){
-  const cards=ARTICLES.map(a=>'<article class="article-card"><span class="pill">'+escapeHtml(categoryName(a.category))+'</span><h3><a href="/bai-viet/'+encodeURIComponent(a.slug)+'/">'+escapeHtml(a.title)+'</a></h3><p>'+escapeHtml(a.excerpt)+'</p></article>').join('');
+function homeContent(extra=[]){
+  const seen=new Set(ARTICLES.map(a=>a.slug));
+  const merged=[...ARTICLES,...extra.filter(a=>!seen.has(a.slug))];
+  const cards=merged.map(a=>'<article class="article-card"><span class="pill">'+escapeHtml(categoryName(a.category))+'</span><h3><a href="/bai-viet/'+encodeURIComponent(a.slug)+'/">'+escapeHtml(a.title)+'</a></h3><p>'+escapeHtml(a.excerpt)+'</p></article>').join('');
   const cats=CATEGORIES.map(c=>'<a class="category-card" href="/?chuyen-muc='+encodeURIComponent(c.id)+'"><div class="category-icon">'+escapeHtml(c.icon)+'</div><h3>'+escapeHtml(c.name)+'</h3><p>'+escapeHtml(c.description)+'</p></a>').join('');
   return '<section class="hero"><div><span class="eyebrow">Một miền di sản · Muôn câu chuyện</span><h1>Văn hiến Kinh Bắc</h1><p>Tìm hiểu lịch sử, di sản, nghệ thuật và ký ức làng quê qua nguồn tư liệu minh bạch.</p></div><div class="hero-symbol" aria-hidden="true">KINH<br>BẮC</div></section><section class="section"><h2>Khám phá theo chủ đề</h2><div class="grid">'+cats+'</div></section><section class="section"><h2>Bài viết giới thiệu</h2><div class="grid">'+cards+'</div></section>';
 }
 function articleContent(a){
-  return '<div class="breadcrumbs"><a href="/">Trang chủ</a> / '+escapeHtml(categoryName(a.category))+'</div><article class="article"><header class="article-head"><span class="pill">'+escapeHtml(categoryName(a.category))+'</span><h1>'+escapeHtml(a.title)+'</h1><p class="lead">'+escapeHtml(a.excerpt)+'</p></header><div class="body">'+a.body.map(p=>'<p>'+escapeHtml(p)+'</p>').join('')+'</div><aside class="note"><strong>Thông tin biên tập:</strong> '+escapeHtml(a.description)+'</aside><section class="references"><h2>Tài liệu tham khảo</h2>'+(a.references?.length?'<ol>'+a.references.map(ref=>'<li>'+escapeHtml((ref.creator?ref.creator+' — ':'')+ref.title+(ref.publication_year?' ('+ref.publication_year+')':''))+(ref.source_url&&/^https?:\/\//i.test(ref.source_url)?' <a href="'+escapeHtml(ref.source_url)+'" target="_blank" rel="noopener noreferrer">Nguồn trực tuyến</a>':'')+'</li>').join('')+'</ol>':'<p>Nội dung giới thiệu hoặc bài viết chưa có danh mục nguồn dẫn hiển thị.</p>')+'</section></article>';
+  return '<div class="breadcrumbs"><a href="/">Trang chủ</a> / <a href="/?chuyen-muc='+encodeURIComponent(a.category)+'">'+escapeHtml(categoryName(a.category))+'</a></div><article class="article"><header class="article-head"><span class="pill">'+escapeHtml(categoryName(a.category))+'</span><h1>'+escapeHtml(a.title)+'</h1><p class="lead">'+escapeHtml(a.excerpt)+'</p></header><div class="body">'+a.body.map(p=>'<p>'+escapeHtml(p)+'</p>').join('')+'</div><aside class="note"><strong>Thông tin biên tập:</strong> '+escapeHtml(a.description)+'</aside><section class="references"><h2>Tài liệu tham khảo</h2>'+(a.references?.length?'<ol>'+a.references.map(ref=>'<li>'+escapeHtml((ref.creator?ref.creator+' — ':'')+ref.title+(ref.publication_year?' ('+ref.publication_year+')':''))+(ref.source_url&&/^https?:\/\//i.test(ref.source_url)?' <a href="'+escapeHtml(ref.source_url)+'" target="_blank" rel="noopener noreferrer">Nguồn trực tuyến</a>':'')+'</li>').join('')+'</ol>':'<p>Nội dung giới thiệu hoặc bài viết chưa có danh mục nguồn dẫn hiển thị.</p>')+'<p><a class="card-link" href="/">← Trở về trang chủ</a></p></section></article>';
 }
 function aboutContent(){return '<article class="article"><h1>Giới thiệu Văn hiến Kinh Bắc</h1><p>Dự án cộng đồng sưu tầm và đối chiếu tư liệu văn hóa, lịch sử, nghệ thuật vùng Kinh Bắc.</p><p>Các sự kiện lịch sử cần có nguồn dẫn, ký ức cộng đồng và truyền tích phải được phân biệt rõ.</p><p>Văn hiến Kinh Bắc độc lập với website Đại Trạch ơi; không chia sẻ dữ liệu cá nhân hay cơ sở dữ liệu.</p></article>'}
-function xmlSitemap(origin,additional=[]){const items=['/','/gioi-thieu/',...ARTICLES.map(a=>'/bai-viet/'+encodeURIComponent(a.slug)+'/'),...additional.map(slug=>'/bai-viet/'+encodeURIComponent(slug)+'/')];return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+items.map(path=>'<url><loc>'+escapeHtml(origin+path)+'</loc></url>').join('')+'</urlset>';}
+function xmlSitemap(origin,additional=[]){const items=Array.from(new Set(['/','/gioi-thieu/',...ARTICLES.map(a=>'/bai-viet/'+encodeURIComponent(a.slug)+'/'),...additional.map(slug=>'/bai-viet/'+encodeURIComponent(slug)+'/')]));return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+items.map(path=>'<url><loc>'+escapeHtml(origin+path)+'</loc></url>').join('')+'</urlset>';}
 export default {async fetch(req,env){
   const url=new URL(req.url), path=url.pathname;
   if(path.startsWith('/api/')) return secure(await handleApi(req,env,url),url);
   if(req.method!=='GET'&&req.method!=='HEAD') return secure(new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, HEAD'}}),url);
-  if(path==='/quan-tri/'||path==='/quan-tri')return secure(await env.ASSETS.fetch(new Request(new URL('/quan-tri/index.html',req.url),{method:'GET'})),url);
+  if(path==='/quan-tri/'||path==='/quan-tri'){
+    const adminRes=await env.ASSETS.fetch(new Request(new URL('/quan-tri/',req.url),{method:'GET'}));
+    const headers=new Headers(adminRes.headers);
+    headers.set('Cache-Control','private, no-store');
+    return secure(new Response(req.method==='HEAD'?null:adminRes.body,{status:adminRes.status,statusText:adminRes.statusText,headers}),url);
+  }
   if(path==='/robots.txt') return secure(new Response(req.method==='HEAD'?null:'User-agent: *\nAllow: /\nSitemap: '+url.origin+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8'}}),url);
   if(path==='/sitemap.xml'){let additional=[];if(env.DB)try{const res=await env.DB.prepare("SELECT slug FROM articles WHERE status='published' ORDER BY published_at DESC LIMIT 1000").all();additional=(res.results||[]).map(row=>row.slug)}catch(e){console.error('Sitemap DB',String(e))}return secure(new Response(req.method==='HEAD'?null:xmlSitemap(url.origin,additional),{headers:{'Content-Type':'application/xml; charset=utf-8'}}),url)}
-  let title='Văn hiến Kinh Bắc | Lịch sử, di sản và nghệ thuật', desc='Không gian tìm hiểu lịch sử, di sản, nghệ thuật và ký ức làng quê Kinh Bắc.', canonical=url.origin+'/',type='website',body=homeContent();
-  if(path==='/'||path==='/index.html') { /* homepage */ }
+  let title='Văn hiến Kinh Bắc | Lịch sử, di sản và nghệ thuật', desc='Không gian tìm hiểu lịch sử, di sản, nghệ thuật và ký ức làng quê Kinh Bắc.', canonical=url.origin+'/',type='website',body='';
+  if(path==='/'||path==='/index.html') {
+    let extra=[];
+    if(env.DB){try{const res=await env.DB.prepare("SELECT slug,title,summary,category_id FROM articles WHERE status='published' ORDER BY published_at DESC LIMIT 50").all();extra=(res.results||[]).map(r=>({slug:r.slug,title:r.title,excerpt:r.summary||'',category:r.category_id}))}catch(e){console.error('Home DB',String(e))}}
+    body=homeContent(extra);
+  }
   else if(path==='/gioi-thieu/'||path==='/gioi-thieu') {title='Giới thiệu | Văn hiến Kinh Bắc';desc='Nguyên tắc sưu tầm và kiểm chứng tư liệu văn hóa Kinh Bắc.';canonical=url.origin+'/gioi-thieu/';body=aboutContent()}
   else {
     const match=path.match(/^\/bai-viet\/([a-z0-9-]+)\/?$/);

@@ -2,5 +2,15 @@ name = "van-hien-kinh-bac"
 pages_build_output_dir = "./site"
 compatibility_date = "2026-12-01"
 
-# Chưa cấu hình DB/R2: tuyệt đối không dùng ID của Đại Trạch ơi.
-# Khi có database và bucket RIÊNG, bổ sung binding sau khi kiểm tra.
+# Database D1 độc lập cho Văn hiến Kinh Bắc (tuyệt đối không dùng chung với Đại Trạch ơi).
+[[d1_databases]]
+binding = "DB"
+database_name = "van-hien-kinh-bac-db"
+database_id = "90098384-569a-4074-a637-4de5e0aec9db"
+migrations_dir = "migrations"
+
+# Kho R2 (binding MEDIA) chưa được kích hoạt trên tài khoản Cloudflare Free (code 10042).
+# Khi kích hoạt R2 và tạo bucket `van-hien-kinh-bac-media`, mở khóa khối cấu hình bên dưới:
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "van-hien-kinh-bac-media"
