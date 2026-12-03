@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../site/_worker.js';
 const index=await readFile(new URL('../site/index.html',import.meta.url),'utf8');
-const ddl=await Promise.all(['0001_initial.sql','0002_categories.sql','0003_request_limits.sql','0004_community.sql'].map(async f=>
+const ddl=await Promise.all(['0001_initial.sql','0002_categories.sql','0003_request_limits.sql','0004_community.sql','0005_profile_media_social.sql'].map(async f=>
   readFile(new URL('../migrations/'+f,import.meta.url),'utf8')));
 function database(){
  const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
@@ -212,4 +212,64 @@ test('conflict/404 handling, URL validation, and /quan-tri/ cache headers',async
  assert.equal(p2.res.status,409);
  const pPub=await f.request('/api/editor/places/'+p1.payload.id+'/publish',{method:'POST',cookie,body:{}});
  assert.equal(pPub.res.status,200);
+});
+test('profile update, avatar upload, article image + YouTube SSR, and comment self-delete',async()=>{
+ const f=fixture();
+ await f.request('/api/auth/bootstrap',{method:'POST',headers:{'X-Bootstrap-Token':'one-time-bootstrap-token-long-enough'},body:{email:'chief@example.test',display_name:'Admin V12',password:'strong-v12-admin-password-2026'}});
+ const adminLogin=await f.request('/api/auth/login',{method:'POST',body:{email:'chief@example.test',password:'strong-v12-admin-password-2026'}});
+ const adminCookie=adminLogin.cookie,adminId=adminLogin.payload.user.id;
+ // Register & login member
+ await f.request('/api/auth/register',{method:'POST',body:{email:'user12@example.test',display_name:'Người Yêu Kinh Bắc',password:'member-v12-pass-2026'}});
+ const memLogin=await f.request('/api/auth/login',{method:'POST',body:{email:'user12@example.test',password:'member-v12-pass-2026'}});
+ const memCookie=memLogin.cookie,memId=memLogin.payload.user.id;
+ const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0,0,0]);
+ // Member cannot upload non-avatar article image or invalid bytes
+ const badMemImg=await worker.fetch(new Request('https://example.pages.dev/api/images/'+memId+'/00000000-0000-0000-0000-000000000001.png',{method:'PUT',headers:{Origin:'https://example.pages.dev',Cookie:memCookie,'Content-Type':'image/png'},body:png}),f.env);
+ assert.equal(badMemImg.status,403);
+ const badMagic=await worker.fetch(new Request('https://example.pages.dev/api/images/'+memId+'/avatar-00000000-0000-0000-0000-000000000001.png',{method:'PUT',headers:{Origin:'https://example.pages.dev',Cookie:memCookie,'Content-Type':'image/png'},body:new Uint8Array([1,2,3,4,5,6,7,8,9,10])}),f.env);
+ assert.equal(badMagic.status,415);
+ // Member uploads valid avatar + updates profile
+ const avPath=memId+'/avatar-00000000-0000-0000-0000-000000000002.png';
+ const avUp=await worker.fetch(new Request('https://example.pages.dev/api/images/'+avPath,{method:'PUT',headers:{Origin:'https://example.pages.dev',Cookie:memCookie,'Content-Type':'image/png'},body:png}),f.env);
+ assert.equal(avUp.status,201);
+ const avGet=await f.request('/api/images/'+avPath);
+ assert.equal(avGet.res.status,200);
+ assert.equal(avGet.res.headers.get('Content-Security-Policy'),"default-src 'none'; sandbox");
+ const prof=await f.request('/api/profile',{method:'PATCH',cookie:memCookie,body:{display_name:'Nguyễn Văn Kinh Bắc',hometown:'Thuận Thành, Bắc Ninh',bio:'Yêu tranh Đông Hồ',avatar_url:'/api/images/'+avPath}});
+ assert.equal(prof.res.status,200);
+ assert.equal(prof.payload.user.hometown,'Thuận Thành, Bắc Ninh');
+ assert.equal(prof.payload.user.avatar_url,'/api/images/'+avPath);
+ // Password change invalidates old cookie and issues a fresh cookie
+ const pwdRes=await f.request('/api/profile/password',{method:'POST',cookie:memCookie,body:{current_password:'member-v12-pass-2026',password:'member-new-pass-2026!'}});
+ assert.equal(pwdRes.res.status,200);
+ const newMemCookie=pwdRes.cookie;
+ assert.equal((await f.request('/api/session',{cookie:memCookie})).payload.user,null);
+ assert.equal((await f.request('/api/session',{cookie:newMemCookie})).payload.user.display_name,'Nguyễn Văn Kinh Bắc');
+ // Admin uploads article image + creates article with YouTube link
+ const artImgPath=adminId+'/00000000-0000-0000-0000-000000000003.png';
+ const artImgUp=await worker.fetch(new Request('https://example.pages.dev/api/images/'+artImgPath,{method:'PUT',headers:{Origin:'https://example.pages.dev',Cookie:adminCookie,'Content-Type':'image/png'},body:png}),f.env);
+ assert.equal(artImgUp.status,201);
+ const badYt=await f.request('/api/editor/articles',{method:'POST',cookie:adminCookie,body:{title:'Bad YT',slug:'bad-yt',body:'Body',category_id:'di-san',content_type:'editorial',youtube_url:'https://evil.example/watch?v=12345678901'}});
+ assert.equal(badYt.res.status,400);
+ const art=await f.request('/api/editor/articles',{method:'POST',cookie:adminCookie,body:{title:'Chùa Bút Tháp và Tranh Đông Hồ',slug:'chua-but-thap-dong-ho',body:'Nội dung giới thiệu di sản.',summary:'Tóm tắt di sản',category_id:'di-san',content_type:'editorial',image_url:'/api/images/'+artImgPath,youtube_url:'https://youtu.be/dQw4w9WgXcQ'}});
+ assert.equal(art.res.status,201,JSON.stringify(art.payload));
+ assert.equal((await f.request('/api/editor/articles/'+art.payload.id+'/publish',{method:'POST',cookie:adminCookie,body:{}})).res.status,200);
+ const ssr=await f.request('/bai-viet/chua-but-thap-dong-ho/');
+ const html=await ssr.res.text();
+ assert.equal(ssr.res.status,200);
+ assert.ok(html.includes('/api/images/'+artImgPath));
+ assert.ok(html.includes('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'));
+ assert.ok(html.includes('property="og:image"'));
+ // Comment with avatar, like, and self-delete
+ const cmt=await f.request('/api/comments',{method:'POST',cookie:newMemCookie,body:{slug:'chua-but-thap-dong-ho',body:'Bài viết rất ý nghĩa!'}});
+ assert.equal(cmt.res.status,201);
+ await f.request('/api/likes',{method:'POST',cookie:newMemCookie,body:{slug:'chua-but-thap-dong-ho'}});
+ const listCmt=await f.request('/api/articles/chua-but-thap-dong-ho/comments',{cookie:newMemCookie});
+ assert.equal(listCmt.payload.likes,1);
+ assert.equal(listCmt.payload.liked_by_me,true);
+ assert.equal(listCmt.payload.items[0].author_avatar,'/api/images/'+avPath);
+ assert.equal(listCmt.payload.items[0].can_delete,true);
+ const del=await f.request('/api/comments/'+cmt.payload.id,{method:'DELETE',cookie:newMemCookie,body:{}});
+ assert.equal(del.res.status,200);
+ assert.equal((await f.request('/api/articles/chua-but-thap-dong-ho/comments')).payload.items.length,0);
 });

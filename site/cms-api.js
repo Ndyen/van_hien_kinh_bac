@@ -16,7 +16,50 @@ const now=()=>Math.floor(Date.now()/1000);
 const id=()=>crypto.randomUUID();
 const emailOk=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)&&v.length<=254;
 const cookie=(token,age,secure)=>'vhkb_session='+token+'; Path=/; HttpOnly; SameSite=Strict; '+(secure?'Secure; ':'')+'Max-Age='+age;
-function person(user){if(!user)return null;return {id:user.id,display_name:user.display_name,role:user.role,status:user.status,created_at:user.created_at}}
+const IMAGE_ID_RE=/^[0-9a-f-]{36}\/(?:avatar-)?[0-9a-f-]{36}\.(jpg|png|webp|gif)$/i;
+const AVATAR_ID_RE=/^[0-9a-f-]{36}\/avatar-[0-9a-f-]{36}\.(jpg|png|webp|gif)$/i;
+const IMAGE_URL_LOCAL_RE=/^\/api\/images\/[0-9a-f-]{36}\/(?:avatar-)?[0-9a-f-]{36}\.(jpg|png|webp|gif)$/i;
+const MAX_IMAGE_BYTES=1048576;
+const MAX_AVATAR_BYTES=524288;
+const YOUTUBE_HOSTS=new Set(['youtube.com','www.youtube.com','m.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com']);
+const YOUTUBE_ID_RE=/^[A-Za-z0-9_-]{11}$/;
+function toBase64(bytes){const u8=new Uint8Array(bytes);let bin='';for(let i=0;i<u8.length;i+=8192)bin+=String.fromCharCode(...u8.subarray(i,i+8192));return btoa(bin)}
+function fromBase64(b64){const bin=atob(b64);const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8}
+function validImageMagic(u8,mime){
+  if(mime==='image/jpeg')return u8.length>=3&&u8[0]===0xff&&u8[1]===0xd8&&u8[2]===0xff;
+  if(mime==='image/png')return u8.length>=8&&u8[0]===0x89&&u8[1]===0x50&&u8[2]===0x4e&&u8[3]===0x47&&u8[4]===0x0d&&u8[5]===0x0a&&u8[6]===0x1a&&u8[7]===0x0a;
+  if(mime==='image/gif')return u8.length>=6&&u8[0]===0x47&&u8[1]===0x49&&u8[2]===0x46&&u8[3]===0x38&&(u8[4]===0x37||u8[4]===0x39)&&u8[5]===0x61;
+  if(mime==='image/webp')return u8.length>=12&&u8[0]===0x52&&u8[1]===0x49&&u8[2]===0x46&&u8[3]===0x46&&u8[8]===0x57&&u8[9]===0x45&&u8[10]===0x42&&u8[11]===0x50;
+  return false;
+}
+export function extractYouTubeId(raw){
+  if(!raw||typeof raw!=='string')return '';
+  const s=raw.trim();if(!s)return '';
+  try{
+    const u=new URL(s);
+    if(!['https:','http:'].includes(u.protocol))return '';
+    const host=u.hostname.toLowerCase();
+    if(!YOUTUBE_HOSTS.has(host))return '';
+    let vid='';
+    if(host==='youtu.be')vid=u.pathname.replace(/^\/+/,'').split('/')[0];
+    else if(u.pathname==='/watch')vid=u.searchParams.get('v')||'';
+    else{const m=u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})(?:[\/?#]|$)/);if(m)vid=m[1]}
+    return YOUTUBE_ID_RE.test(vid)?vid:'';
+  }catch{return ''}
+}
+function normalizeYouTubeUrl(raw){
+  const s=trim(raw,500);
+  if(!s)return '';
+  const vid=extractYouTubeId(s);
+  if(!vid)throw Object.assign(new Error('Link YouTube không hợp lệ. Vui lòng dán URL từ youtube.com hoặc youtu.be.'),{status:400});
+  return 'https://www.youtube.com/watch?v='+vid;
+}
+function validImageUrl(v){
+  if(!v)return true;
+  if(IMAGE_URL_LOCAL_RE.test(v))return true;
+  try{return new URL(v).protocol==='https:'}catch{return false}
+}
+function person(user,includeEmail=false){if(!user)return null;const out={id:user.id,display_name:user.display_name,role:user.role,status:user.status,avatar_url:user.avatar_url||'',bio:user.bio||'',hometown:user.hometown||'',created_at:user.created_at};if(includeEmail)out.email=user.email;return out}
 async function parseJson(req,max=400000){
   const size=Number(req.headers.get('content-length')||0);
   if(size>max)throw Object.assign(new Error('Dữ liệu vượt giới hạn.'),{status:413});
@@ -32,7 +75,7 @@ async function activeUser(req,db){
 async function setSession(user,db,isSecure){
   const raw=random(),expiration=now()+604800;
   await q(db,'INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)',await digest(raw),user.id,expiration).run();
-  return json({user:person(user)},200,{'Set-Cookie':cookie(raw,604800,isSecure)});
+  return json({user:person(user,true)},200,{'Set-Cookie':cookie(raw,604800,isSecure)});
 }
 async function rateLimit(db,key,quota=8,windowSecs=900){
   const t=now();
@@ -49,13 +92,16 @@ const sanitizeArticle=(v,old=null)=>{
     body=trim(v.body,100000),category_id=trim(v.category_id,60),
     place_id=trim(v.place_id,64)||null,author_credit=trim(v.author_credit,120),
     content_type=trim(v.content_type,40)||'editorial',
-    source_status=trim(v.source_status,40)||'unverified';
+    source_status=trim(v.source_status,40)||'unverified',
+    image_url=trim(v.image_url,2000),
+    youtube_url=normalizeYouTubeUrl(v.youtube_url);
   if(!title||!body||!validSlug(slug)||!category_id)throw Object.assign(new Error('Thiếu tiêu đề, nội dung, chuyên mục hoặc slug không hợp lệ.'),{status:400});
   if(!['research','oral_history','legend','news','editorial'].includes(content_type))throw Object.assign(new Error('Loại bài viết không hợp lệ.'),{status:400});
   if(!['unverified','partly_verified','verified'].includes(source_status))throw Object.assign(new Error('Trạng thái nguồn không hợp lệ.'),{status:400});
-  return {title,slug,summary,body,category_id,place_id,author_credit,content_type,source_status,status:old?.status||'draft'};
+  if(!validImageUrl(image_url))throw Object.assign(new Error('Đường dẫn ảnh bài viết không hợp lệ (chỉ chấp nhận ảnh tải lên hệ thống hoặc URL https://).'),{status:400});
+  return {title,slug,summary,body,category_id,place_id,author_credit,content_type,source_status,image_url,youtube_url,status:old?.status||'draft'};
 };
-const articleSelect="SELECT a.id,a.slug,a.title,a.summary,a.body,a.category_id,a.place_id,a.author_credit,a.status,a.content_type,a.source_status,a.created_at,a.updated_at,a.published_at,c.title AS category_title FROM articles a JOIN categories c ON c.id=a.category_id";
+const articleSelect="SELECT a.id,a.slug,a.title,a.summary,a.body,a.category_id,a.place_id,a.author_credit,a.status,a.content_type,a.source_status,a.image_url,a.youtube_url,a.created_at,a.updated_at,a.published_at,c.title AS category_title FROM articles a JOIN categories c ON c.id=a.category_id";
 async function audit(db,actor,action,type,key,metadata={}){
   await q(db,'INSERT INTO audit_logs(id,actor_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,?,?,?,?)',
     id(),actor||null,action,type,key,JSON.stringify(metadata)).run();
@@ -73,7 +119,71 @@ async function handler(req,env,url){
   if(writes.includes(req.method)&&req.headers.get('Origin')!==url.origin)return fail('Yêu cầu không cùng nguồn gốc.',403);
   const user=await activeUser(req,db);
   const secure=url.protocol==='https:';
-  if(path==='/api/session'&&req.method==='GET')return json({user:person(user)});
+  if(path==='/api/session'&&req.method==='GET')return json({user:person(user,true)});
+  if(path.startsWith('/api/images/')){
+    let imgId;
+    try{imgId=decodeURIComponent(path.slice(12))}catch{return fail('Đường dẫn ảnh không hợp lệ.',400)}
+    if(req.method==='GET'){
+      if(!imgId||imgId.length>200||imgId.includes('..')||imgId.includes('\0')||!IMAGE_ID_RE.test(imgId))return fail('Không tìm thấy ảnh.',404);
+      const row=await q(db,'SELECT mime,data FROM images WHERE id=?',imgId).first();
+      if(!row)return fail('Không tìm thấy ảnh.',404);
+      const out=typeof row.data==='string'?fromBase64(row.data):new Uint8Array(row.data);
+      return new Response(out,{headers:{'Content-Type':row.mime,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cache-Control':'public, max-age=86400'}});
+    }
+    if(req.method==='PUT'){
+      if(!user)return fail('Cần đăng nhập để tải ảnh.',401);
+      if(!imgId.startsWith(user.id+'/'))return fail('Không có quyền tải lên đường dẫn này.',403);
+      const isAvatar=AVATAR_ID_RE.test(imgId);
+      if(!isAvatar&&(!ownRole(user,'editor','admin')||!IMAGE_ID_RE.test(imgId)))return fail('Chỉ biên tập viên hoặc quản trị viên được tải ảnh bài viết.',403);
+      const ip=await digest(req.headers.get('CF-Connecting-IP')||'local');
+      if(isAvatar&&!await rateLimit(db,'avatar:'+ip,15,900))return fail('Tải ảnh đại diện quá nhiều lần. Vui lòng thử lại sau.',429);
+      let mime=(req.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
+      if(mime==='image/jpg'||mime==='image/pjpeg')mime='image/jpeg';
+      if(!['image/jpeg','image/png','image/webp','image/gif'].includes(mime))return fail('Chỉ nhận ảnh JPG, PNG, WebP hoặc GIF.',415);
+      const maxBytes=isAvatar?MAX_AVATAR_BYTES:MAX_IMAGE_BYTES;
+      if(Number(req.headers.get('Content-Length')||0)>maxBytes)return fail(isAvatar?'Ảnh đại diện tối đa 512 KB.':'Ảnh bài viết tối đa 1 MB.',413);
+      const bytes=new Uint8Array(await req.arrayBuffer());
+      if(!bytes.length||bytes.length>maxBytes)return fail(isAvatar?'Ảnh đại diện tối đa 512 KB.':'Ảnh bài viết phải lớn hơn 0 byte và tối đa 1 MB.',413);
+      if(!validImageMagic(bytes,mime))return fail('Nội dung tệp không khớp định dạng ảnh hợp lệ.',415);
+      await q(db,'INSERT OR REPLACE INTO images(id,mime,data,uploaded_by) VALUES(?,?,?,?)',imgId,mime,toBase64(bytes),user.id).run();
+      await audit(db,user.id,isAvatar?'upload-avatar':'upload-image','image',imgId,{bytes:bytes.length});
+      return json({id:imgId,url:'/api/images/'+imgId},201);
+    }
+    return fail('Phương thức không hỗ trợ.',405);
+  }
+  if(path==='/api/profile'&&(req.method==='PATCH'||req.method==='POST')){
+    if(!user)return fail('Cần đăng nhập.',401);
+    const body=await parseJson(req);
+    const display_name=trim(body.display_name,100),hometown=trim(body.hometown,120),bio=trim(body.bio,500),avatar_url=trim(body.avatar_url,200);
+    if(!display_name)return fail('Họ và tên hiển thị không được để trống.',400);
+    if(avatar_url){
+      const expectedPrefix='/api/images/'+user.id+'/avatar-';
+      if(!avatar_url.startsWith(expectedPrefix)||!IMAGE_URL_LOCAL_RE.test(avatar_url))return fail('Ảnh đại diện không hợp lệ.',400);
+    }
+    const oldAvatar=user.avatar_url||'';
+    await q(db,'UPDATE users SET display_name=?,hometown=?,bio=?,avatar_url=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',display_name,hometown,bio,avatar_url,user.id).run();
+    if(oldAvatar&&oldAvatar!==avatar_url&&oldAvatar.startsWith('/api/images/'+user.id+'/avatar-')){
+      await q(db,'DELETE FROM images WHERE id=?',oldAvatar.slice(12)).run();
+    }
+    await audit(db,user.id,'update-profile','user',user.id);
+    const updated=await q(db,'SELECT * FROM users WHERE id=?',user.id).first();
+    return json({user:person(updated,true)});
+  }
+  if(path==='/api/profile/password'&&req.method==='POST'){
+    if(!user)return fail('Cần đăng nhập.',401);
+    const ip=await digest(req.headers.get('CF-Connecting-IP')||'local');
+    if(!await rateLimit(db,'password:'+ip,8,900))return fail('Thử đổi mật khẩu quá nhiều lần. Vui lòng thử lại sau.',429);
+    const body=await parseJson(req),cur=body.current_password,next=body.password;
+    if(typeof cur!=='string'||!safeEqual(await passwordHash(cur,user.password_salt),user.password_hash))return fail('Mật khẩu hiện tại không đúng.',401);
+    const minLen=user.role==='admin'?16:12;
+    if(typeof next!=='string'||next.length<minLen||next.length>128)return fail('Mật khẩu mới cần tối thiểu '+minLen+' ký tự.',400);
+    const salt=random();
+    await q(db,'UPDATE users SET password_hash=?,password_salt=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',await passwordHash(next,salt),salt,user.id).run();
+    await q(db,'DELETE FROM sessions WHERE user_id=?',user.id).run();
+    await audit(db,user.id,'change-password','user',user.id);
+    const updated=await q(db,'SELECT * FROM users WHERE id=?',user.id).first();
+    return setSession(updated,db,secure);
+  }
   if(path==='/api/categories'&&req.method==='GET'){
     const rows=await db.prepare('SELECT id,title,description,sort_order FROM categories ORDER BY sort_order,title').all();
     return json({items:rows.results});
@@ -149,8 +259,8 @@ async function handler(req,env,url){
     if(!ownRole(user,'editor','admin'))return fail('Không có quyền biên tập.',403);
     const data=sanitizeArticle(await parseJson(req)),articleId=id();
     try{
-      await q(db,"INSERT INTO articles(id,slug,title,summary,body,category_id,place_id,author_id,author_credit,status,content_type,source_status) VALUES(?,?,?,?,?,?,?,?,?,'draft',?,?)",
-        articleId,data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,user.id,data.author_credit,data.content_type,data.source_status).run();
+      await q(db,"INSERT INTO articles(id,slug,title,summary,body,category_id,place_id,author_id,author_credit,status,content_type,source_status,image_url,youtube_url) VALUES(?,?,?,?,?,?,?,?,?,'draft',?,?,?,?)",
+        articleId,data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,user.id,data.author_credit,data.content_type,data.source_status,data.image_url,data.youtube_url).run();
     }catch(e){
       if(String(e).includes('UNIQUE'))return fail('Đường dẫn (slug) bài viết đã tồn tại.',409);
       if(String(e).includes('FOREIGN KEY'))return fail('Chuyên mục hoặc địa danh không tồn tại.',400);
@@ -170,8 +280,8 @@ async function handler(req,env,url){
     const data=sanitizeArticle(await parseJson(req),old);
     await revise(db,old,user.id,'Trước khi cập nhật');
     try{
-      await q(db,"UPDATE articles SET slug=?,title=?,summary=?,body=?,category_id=?,place_id=?,author_credit=?,content_type=?,source_status=?,status='draft',published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-        data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,data.author_credit,data.content_type,data.source_status,old.id).run();
+      await q(db,"UPDATE articles SET slug=?,title=?,summary=?,body=?,category_id=?,place_id=?,author_credit=?,content_type=?,source_status=?,image_url=?,youtube_url=?,status='draft',published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+        data.slug,data.title,data.summary,data.body,data.category_id,data.place_id,data.author_credit,data.content_type,data.source_status,data.image_url,data.youtube_url,old.id).run();
     }catch(e){
       if(String(e).includes('UNIQUE'))return fail('Đường dẫn (slug) bài viết đã tồn tại.',409);
       if(String(e).includes('FOREIGN KEY'))return fail('Chuyên mục hoặc địa danh không tồn tại.',400);
@@ -374,9 +484,24 @@ async function handler(req,env,url){
   if(publicComments&&req.method==='GET'){
     const a=await q(db,"SELECT id FROM articles WHERE slug=? AND status='published'",publicComments[1]).first();
     if(!a)return fail('Không tìm thấy bài viết.',404);
-    const comments=await q(db,"SELECT c.id,c.body,c.created_at,COALESCE(u.display_name,'Thành viên') AS author FROM article_comments c LEFT JOIN users u ON u.id=c.user_id WHERE c.article_id=? AND c.status='visible' ORDER BY c.created_at DESC LIMIT 100",a.id).all();
+    const comments=await q(db,"SELECT c.id,c.user_id,c.body,c.created_at,COALESCE(u.display_name,'Thành viên') AS author,COALESCE(u.avatar_url,'') AS author_avatar,COALESCE(u.role,'member') AS author_role FROM article_comments c LEFT JOIN users u ON u.id=c.user_id WHERE c.article_id=? AND c.status='visible' ORDER BY c.created_at DESC LIMIT 100",a.id).all();
     const likes=await q(db,'SELECT COUNT(*) AS n FROM article_likes WHERE article_id=?',a.id).first();
-    return json({items:comments.results,likes:Number(likes.n)});
+    const likedRow=user?await q(db,'SELECT 1 AS yes FROM article_likes WHERE article_id=? AND user_id=?',a.id,user.id).first():null;
+    const items=(comments.results||[]).map(c=>({
+      id:c.id,body:c.body,created_at:c.created_at,author:c.author,author_avatar:c.author_avatar||'',author_role:c.author_role||'member',
+      can_delete:Boolean(user&&(c.user_id===user.id||ownRole(user,'editor','admin')))
+    }));
+    return json({items,likes:Number(likes.n),liked_by_me:Boolean(likedRow)});
+  }
+  const deleteComment=path.match(/^\/api\/comments\/([0-9a-f-]{36})$/);
+  if(deleteComment&&req.method==='DELETE'){
+    if(!user)return fail('Cần đăng nhập.',401);
+    const existing=await q(db,"SELECT id,user_id FROM article_comments WHERE id=? AND status='visible'",deleteComment[1]).first();
+    if(!existing)return fail('Không tìm thấy bình luận.',404);
+    if(existing.user_id!==user.id&&!ownRole(user,'editor','admin'))return fail('Không có quyền xóa bình luận này.',403);
+    await q(db,"UPDATE article_comments SET status='deleted' WHERE id=?",existing.id).run();
+    await audit(db,user.id,'delete','comment',existing.id);
+    return json({ok:true});
   }
   if(path==='/api/comments'&&req.method==='POST'){
     if(!user)return fail('Đăng nhập để bình luận.',401);

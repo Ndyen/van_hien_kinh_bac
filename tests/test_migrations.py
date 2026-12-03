@@ -12,6 +12,7 @@ def create_db():
     db.executescript((ROOT / "migrations/0002_categories.sql").read_text(encoding="utf-8"))
     db.executescript((ROOT / "migrations/0003_request_limits.sql").read_text(encoding="utf-8"))
     db.executescript((ROOT / "migrations/0004_community.sql").read_text(encoding="utf-8"))
+    db.executescript((ROOT / "migrations/0005_profile_media_social.sql").read_text(encoding="utf-8"))
     return db
 
 class MigrationsTest(unittest.TestCase):
@@ -19,7 +20,7 @@ class MigrationsTest(unittest.TestCase):
         with create_db() as db:
             names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             required = {"users", "sessions", "categories", "places", "articles", "references_catalog",
-                        "article_references", "media", "article_media", "revisions", "contributions", "audit_logs", "request_limits", "article_comments", "article_likes"}
+                        "article_references", "media", "article_media", "revisions", "contributions", "audit_logs", "request_limits", "article_comments", "article_likes", "images"}
             self.assertTrue(required.issubset(names))
 
     def test_seed_categories_idempotent(self):

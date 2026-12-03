@@ -1,1 +1,36 @@
-.admin-layout{max-width:1080px;min-height:70vh}.admin-heading{margin:28px 0}.admin-heading h1{margin-bottom:0}.panel{background:#fffdf9;border:1px solid var(--line);border-radius:12px;padding:clamp(16px,3vw,28px);margin:24px 0}.panel[hidden],.editor-tab[hidden]{display:none!important}.panel h2{margin-top:0}.panel form{display:grid;gap:14px;max-width:850px}.panel label{font-weight:600;display:grid;gap:5px}.panel input:not([type=checkbox]),.panel textarea,.panel select{width:100%;min-height:42px;padding:10px 12px;border:1px solid #c6b497;border-radius:7px;background:#fff;color:var(--dark)}.panel textarea{resize:vertical}.panel input:focus-visible,.panel textarea:focus-visible,.panel select:focus-visible{outline:2px solid var(--gold)}.panel .check{display:flex;align-items:flex-start;gap:10px;font-weight:400}.panel .check input{margin-top:6px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.account-row{display:flex;justify-content:space-between;gap:10px;align-items:center}.editor-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:26px}.editor-tab h2{margin-top:0}.item{border:1px solid var(--line);border-radius:9px;padding:14px;margin:10px 0}.item strong{display:block}.item p{margin:4px 0;color:var(--muted)}.item .toolbar{margin:8px 0}.panel details{margin-top:20px}.panel summary{cursor:pointer;color:var(--wine);font-weight:700}.status-ok{border-left-color:#317050}.status-error{border-left-color:#ad392f}.status-loading{border-left-color:#ad824d}@media(max-width:650px){.two{grid-template-columns:1fr}.account-row{align-items:flex-start;flex-direction:column}}
+.admin-layout{max-width:1080px;min-height:70vh}
+.admin-heading{margin:28px 0}
+.admin-heading h1{margin-bottom:4px}
+.panel{background:var(--paper-card);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,30px);margin:24px 0;box-shadow:0 6px 20px rgba(72,40,18,.06)}
+.panel[hidden],.editor-tab[hidden]{display:none!important}
+.panel h2{margin-top:0}
+.panel form{display:grid;gap:14px;max-width:860px}
+.panel label{font-weight:600;display:grid;gap:5px}
+.panel input:not([type=checkbox]),.panel textarea,.panel select{width:100%;min-height:44px;padding:10px 12px;border:1px solid #c2aa84;border-radius:8px;background:#fff;color:var(--ink);font-size:max(1rem,1em)}
+.panel textarea{resize:vertical}
+.panel input:focus-visible,.panel textarea:focus-visible,.panel select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.panel .check{display:flex;align-items:flex-start;gap:10px;font-weight:400}
+.panel .check input{margin-top:6px;accent-color:var(--wine)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.account-row{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
+.profile-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.profile-meta h2{margin:0 0 4px}
+.profile-meta p{margin:3px 0;color:var(--muted)}
+.profile-avatar-edit{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.profile-avatar-edit input[type=file]{flex:1;min-width:220px}
+.img-preview{margin-top:8px;max-width:360px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#faf3e2}
+.img-preview img{display:block;width:100%;max-height:220px;object-fit:cover}
+.sep{border:0;border-top:1px solid var(--line);margin:24px 0}
+.field-note{background:#faf4e6;border:1px solid var(--line);border-radius:9px;padding:10px 14px;font-size:13px;color:var(--muted)}
+.field-note ul{margin:6px 0 0;padding-left:18px}
+.editor-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+.editor-tab h2{margin-top:0}
+.item{border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0;background:#fffdf8}
+.item strong{display:block}
+.item p{margin:4px 0;color:var(--muted)}
+.item .toolbar{margin:8px 0 0}
+.panel details{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}
+.panel summary{cursor:pointer;color:var(--wine);font-weight:700;padding:4px 0}
+.status-ok{border-left-color:var(--moss)}
+.status-error{border-left-color:#ad2a20;background:#fdf0ee}
+@media(max-width:650px){.two{grid-template-columns:1fr}.account-row{align-items:flex-start;flex-direction:column}}

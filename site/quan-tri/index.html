@@ -1,66 +1,133 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Quản trị | Văn hiến Kinh Bắc</title>
+<title>Tài khoản &amp; Quản trị | Văn hiến Kinh Bắc</title>
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/quan-tri/admin.css">
 <script type="module" src="/quan-tri/admin.js"></script></head>
 <body>
-<header class="header"><div class="wrap mast"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">文<br>獻</span><span><strong>VĂN HIẾN KINH BẮC</strong><small>TRANG QUẢN TRỊ NỘI DUNG</small></span></a><a class="btn" href="/">Xem website</a></div></header>
+<header class="header"><div class="wrap mast"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">文<br>獻</span><span><strong>VĂN HIẾN KINH BẮC</strong><small>TÀI KHOẢN CÁ NHÂN &amp; KHÔNG GIAN BIÊN TẬP</small></span></a><a class="btn" href="/">← Xem website</a></div></header>
 <main class="wrap admin-layout" id="main">
- <div class="admin-heading"><h1>Không gian biên tập</h1><p>Quản lý bài viết, nguồn tư liệu và đóng góp cộng đồng trên cơ sở dữ liệu độc lập.</p></div>
+ <div class="admin-heading"><h1>Không gian thành viên &amp; biên tập</h1><p>Quản lý hồ sơ cá nhân, ảnh đại diện, bài viết kèm ảnh/YouTube, nguồn tư liệu và đóng góp cộng đồng trên cơ sở dữ liệu độc lập.</p></div>
  <div class="note" id="status" role="status" aria-live="polite">Đang kiểm tra hệ thống…</div>
+
  <section class="panel" id="authPanel" hidden>
   <h2>Đăng nhập</h2>
-  <form id="loginForm"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required></label><button class="btn">Đăng nhập</button></form>
-  <details><summary>Khởi tạo quản trị viên lần đầu (chỉ quản trị hệ thống)</summary>
-   <p>Chỉ thực hiện trên database mới, sau khi cấu hình ADMIN_BOOTSTRAP_TOKEN trong Cloudflare Secret. Mã bí mật không được lưu trong trình duyệt.</p>
-   <form id="bootstrapForm">
-    <label>Họ tên quản trị<input name="display_name" required></label>
-    <label>Email quản trị<input name="email" type="email" required></label>
-    <label>Mật khẩu mạnh (ít nhất 16 ký tự)<input name="password" type="password" minlength="16" required autocomplete="new-password"></label>
-    <label>Mã khởi tạo bí mật<input name="bootstrap_token" type="password" required autocomplete="off"></label>
-    <button class="btn">Khởi tạo duy nhất một lần</button>
+  <form id="loginForm" aria-label="Đăng nhập tài khoản">
+   <label>Email<input type="email" name="email" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required></label>
+   <label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required></label>
+   <button class="btn" type="submit">Đăng nhập</button>
+  </form>
+  <details><summary>Đăng ký thành viên mới</summary>
+   <form id="registerForm" aria-label="Đăng ký thành viên">
+    <label>Họ tên hiển thị<input name="display_name" maxlength="100" autocomplete="name" required></label>
+    <label>Email<input name="email" type="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" required></label>
+    <label>Mật khẩu (ít nhất 12 ký tự)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+    <button class="btn" type="submit">Đăng ký tài khoản</button>
    </form>
   </details>
-  <details><summary>Đăng ký thành viên</summary><form id="registerForm">
-    <label>Họ tên hiển thị<input name="display_name" maxlength="100" required></label>
-    <label>Email<input name="email" type="email" autocomplete="email" required></label>
-    <label>Mật khẩu (ít nhất 12 ký tự)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
-    <button class="btn" type="submit">Đăng ký</button>
-  </form></details>
+  <details><summary>Khởi tạo quản trị viên lần đầu (chỉ quản trị hệ thống)</summary>
+   <p class="caption">Chỉ thực hiện trên database mới, sau khi cấu hình ADMIN_BOOTSTRAP_TOKEN trong Cloudflare Secret. Mã bí mật không được lưu trong trình duyệt.</p>
+   <form id="bootstrapForm" aria-label="Khởi tạo quản trị viên">
+    <label>Họ tên quản trị<input name="display_name" required></label>
+    <label>Email quản trị<input name="email" type="email" autocorrect="off" autocapitalize="none" spellcheck="false" required></label>
+    <label>Mật khẩu mạnh (ít nhất 16 ký tự)<input name="password" type="password" minlength="16" required autocomplete="new-password"></label>
+    <label>Mã khởi tạo bí mật<input name="bootstrap_token" type="password" required autocomplete="off"></label>
+    <button class="btn" type="submit">Khởi tạo duy nhất một lần</button>
+   </form>
+  </details>
  </section>
- <section class="panel" id="accountPanel" hidden><div class="account-row"><div><h2>Xin chào, <span id="who"></span></h2><p id="role"></p></div><button class="filter" id="logoutBtn">Đăng xuất</button></div>
-  <section id="memberPanel"><h3>Gửi tư liệu đóng góp</h3><form id="contributionForm">
-   <label>Tiêu đề<input name="title" maxlength="250" required></label>
-   <label>Nội dung và nguồn gốc<textarea name="description" maxlength="12000" required rows="6" placeholder="Tư liệu, chủ sở hữu, niên đại (nếu có) và cách xác minh…"></textarea></label>
-   <label class="check"><input type="checkbox" name="contact_consent"> Đồng ý để ban biên tập liên hệ về tư liệu đã gửi</label>
-   <button class="btn">Gửi để xét duyệt</button>
-  </form></section>
+
+ <section class="panel" id="accountPanel" hidden>
+  <div class="account-row">
+   <div class="profile-head">
+    <div id="avatarPreview"></div>
+    <div class="profile-meta">
+     <h2>Xin chào, <span id="who"></span></h2>
+     <p id="role"></p>
+     <p id="profileEmail" class="caption"></p>
+    </div>
+   </div>
+   <button class="filter" type="button" id="logoutBtn">Đăng xuất</button>
+  </div>
+
+  <hr class="sep">
+  <section id="profileSection">
+   <h3>Hồ sơ cá nhân &amp; Ảnh đại diện (Avatar)</h3>
+   <form id="profileForm" aria-label="Cập nhật hồ sơ cá nhân">
+    <label for="avatarFile">Ảnh đại diện cá nhân (JPG, PNG, WebP, GIF — tự cắt vuông 400×400 px)</label>
+    <div class="profile-avatar-edit">
+     <input id="avatarFile" type="file" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif">
+     <button type="button" class="filter" id="clearAvatarBtn" hidden>Xóa ảnh đại diện</button>
+    </div>
+    <p id="avatarHint" class="caption" role="status"></p>
+    <div class="two">
+     <label>Họ và tên hiển thị<input name="display_name" id="profName" maxlength="100" autocomplete="name" required></label>
+     <label>Quê quán / Nơi đang sinh sống<input name="hometown" id="profHometown" maxlength="120" placeholder="VD: Thuận Thành, Bắc Ninh · Hiện sống tại Hà Nội"></label>
+    </div>
+    <label>Giới thiệu ngắn<textarea name="bio" id="profBio" rows="3" maxlength="500" placeholder="Chia sẻ đôi nét về bạn hoặc mối duyên với văn hóa Kinh Bắc…"></textarea></label>
+    <div class="toolbar"><button class="btn" type="submit">Lưu hồ sơ cá nhân</button></div>
+   </form>
+
+   <details>
+    <summary>Đổi mật khẩu tài khoản</summary>
+    <form id="passwordForm" aria-label="Đổi mật khẩu">
+     <label>Mật khẩu hiện tại<input type="password" name="current_password" autocomplete="current-password" required></label>
+     <label>Mật khẩu mới (tối thiểu 12 ký tự; quản trị viên tối thiểu 16 ký tự)<input type="password" name="password" minlength="12" autocomplete="new-password" required></label>
+     <button class="btn" type="submit">Cập nhật mật khẩu</button>
+    </form>
+   </details>
+  </section>
+
+  <hr class="sep">
+  <section id="memberPanel">
+   <h3>Gửi tư liệu đóng góp cho Kinh Bắc</h3>
+   <form id="contributionForm" aria-label="Gửi tư liệu đóng góp">
+    <label>Tiêu đề<input name="title" maxlength="250" required></label>
+    <label>Nội dung và nguồn gốc<textarea name="description" maxlength="12000" required rows="5" placeholder="Tư liệu, chủ sở hữu, niên đại (nếu có) và cách xác minh…"></textarea></label>
+    <label class="check"><input type="checkbox" name="contact_consent"> Đồng ý để ban biên tập liên hệ về tư liệu đã gửi</label>
+    <button class="btn" type="submit">Gửi để xét duyệt</button>
+   </form>
+  </section>
  </section>
+
  <section class="panel" id="editorPanel" hidden>
   <nav class="editor-nav" aria-label="Công cụ biên tập">
-   <button data-tab="articles" class="filter" aria-pressed="true">Bài viết</button>
-   <button data-tab="contributions" class="filter" aria-pressed="false">Tư liệu đóng góp</button>
-   <button data-tab="places" class="filter" aria-pressed="false">Địa danh</button>
-   <button data-tab="sources" class="filter" aria-pressed="false">Nguồn tham khảo</button>
-   <button data-tab="media" class="filter" aria-pressed="false">Tải tư liệu</button>
-   <button data-tab="links" class="filter" aria-pressed="false">Liên kết nguồn</button>
-   <button data-tab="rights" class="filter" aria-pressed="false">Bản quyền tư liệu</button>
-   <button data-tab="comments" class="filter" aria-pressed="false">Kiểm duyệt bình luận</button>
-   <button data-tab="users" class="filter" aria-pressed="false" id="usersTabBtn">Thành viên</button>
+   <button type="button" data-tab="articles" class="filter" aria-pressed="true">Bài viết</button>
+   <button type="button" data-tab="contributions" class="filter" aria-pressed="false">Tư liệu đóng góp</button>
+   <button type="button" data-tab="places" class="filter" aria-pressed="false">Địa danh</button>
+   <button type="button" data-tab="sources" class="filter" aria-pressed="false">Nguồn tham khảo</button>
+   <button type="button" data-tab="media" class="filter" aria-pressed="false">Tải tư liệu R2</button>
+   <button type="button" data-tab="links" class="filter" aria-pressed="false">Liên kết nguồn</button>
+   <button type="button" data-tab="rights" class="filter" aria-pressed="false">Bản quyền tư liệu</button>
+   <button type="button" data-tab="comments" class="filter" aria-pressed="false">Kiểm duyệt bình luận</button>
+   <button type="button" data-tab="users" class="filter" aria-pressed="false" id="usersTabBtn">Thành viên</button>
   </nav>
   <div id="tabArticles" class="editor-tab">
    <h2>Danh sách bài viết</h2><div id="articleRows"></div>
    <h3 id="editHeading">Tạo bài viết mới</h3>
-   <form id="articleForm"><input type="hidden" name="article_id">
-    <div class="two"><label>Tiêu đề<input name="title" maxlength="250" required></label><label>Đường dẫn (slug)<input name="slug" maxlength="120" pattern="[a-z0-9-]{2,120}" required></label></div>
+   <form id="articleForm" aria-label="Biên soạn bài viết"><input type="hidden" name="article_id">
+    <div class="two"><label>Tiêu đề<input name="title" maxlength="250" required></label><label>Đường dẫn (slug)<input name="slug" maxlength="120" pattern="[a-z0-9-]{2,120}" autocorrect="off" autocapitalize="none" spellcheck="false" required></label></div>
     <div class="two"><label>Chuyên mục<select name="category_id" id="categoriesSelect" required></select></label><label>Loại nội dung<select name="content_type"><option value="editorial">Giới thiệu/biên tập</option><option value="research">Khảo cứu</option><option value="oral_history">Ký ức truyền khẩu</option><option value="legend">Truyền tích</option><option value="news">Tin tức</option></select></label></div>
     <label>Tóm tắt<textarea name="summary" rows="2" maxlength="500"></textarea></label>
+    <div class="field-note">
+     <strong>Ảnh đại diện bài viết &amp; Video YouTube</strong>
+     <ul>
+      <li>Tải ảnh trực tiếp (JPG, PNG, WebP, GIF tối đa 15 MB — hệ thống tự nén dưới 1 MB và lưu trên D1 độc lập) hoặc dán URL ảnh <code>https://</code>.</li>
+      <li>Hỗ trợ dán link YouTube (<code>youtube.com/watch?v=...</code>, <code>youtu.be/...</code>, <code>youtube.com/shorts/...</code>) để nhúng trình phát trực tiếp trong bài.</li>
+     </ul>
+    </div>
+    <div class="two">
+     <label>Tải ảnh bài viết từ máy<input type="file" id="articleImageFile" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"></label>
+     <label>Hoặc đường dẫn ảnh bài viết<input name="image_url" id="articleImageUrl" maxlength="2000" placeholder="/api/images/... hoặc https://..." autocorrect="off" autocapitalize="none" spellcheck="false"></label>
+    </div>
+    <div id="articleImagePreview" class="img-preview" hidden></div>
+    <div class="toolbar"><button type="button" class="filter" id="clearArticleImgBtn" hidden>Xóa ảnh bài viết</button><span id="articleImgStatus" class="caption" role="status"></span></div>
+    <label>Link video YouTube (tùy chọn)<input name="youtube_url" type="url" maxlength="500" placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..." autocorrect="off" autocapitalize="none" spellcheck="false"></label>
     <label>Nội dung<textarea name="body" rows="14" maxlength="100000" required></textarea></label>
     <div class="two"><label>Tên tác giả hiển thị<input name="author_credit" maxlength="120"></label>
     <label>Kiểm chứng nguồn<select name="source_status"><option value="unverified">Chưa xác minh</option><option value="partly_verified">Xác minh một phần</option><option value="verified">Đã xác minh</option></select></label></div>
     <div class="toolbar"><button class="btn" type="submit">Lưu bản nháp</button><button type="button" class="filter" id="resetArticle">Soạn bài khác</button></div>
-    <p class="lead">Bài mới luôn ở trạng thái bản nháp. Chỉ quản trị viên có quyền xuất bản.</p>
+    <p class="caption">Bài mới luôn ở trạng thái bản nháp. Chỉ quản trị viên có quyền xuất bản.</p>
    </form>
   </div>
   <div id="tabContributions" class="editor-tab" hidden><h2>Đóng góp chờ xét duyệt</h2><div id="contributionRows"></div></div>
@@ -68,7 +135,7 @@
     <div class="two"><label>Tên địa danh<input name="title" required></label><label>Slug<input name="slug" pattern="[a-z0-9-]{2,120}" required></label></div>
     <label>Phân loại<select name="kind"><option value="village">Làng</option><option value="heritage">Di tích</option><option value="district">Địa bàn</option><option value="region">Vùng</option><option value="other">Khác</option></select></label>
     <label>Địa danh truyền thống<input name="traditional_name"></label><label>Tên hành chính hiện nay<input name="modern_name"></label><label>Ghi chú địa danh<textarea name="location_note"></textarea></label>
-    <button class="btn">Lưu hồ sơ nháp</button></form>
+    <button class="btn" type="submit">Lưu hồ sơ nháp</button></form>
   </div>
   <div id="tabSources" class="editor-tab" hidden><h2>Danh mục tài liệu tham khảo</h2><div id="sourceRows"></div><h3>Thêm nguồn tham khảo mới</h3><form id="sourceForm">
     <label>Nhan đề<input name="title" required></label><label>Tác giả/chủ thể<input name="creator"></label><div class="two">
@@ -76,16 +143,15 @@
     <label>Năm công bố (nếu đã xác minh)<input name="publication_year" type="number" min="0" max="2200"></label></div>
     <label>Đơn vị xuất bản/lưu giữ<input name="publisher"></label>
     <label>URL nguồn (nếu có)<input name="source_url" type="url"></label>
-    <label>Ghi chú kiểm chứng<textarea name="verification_note" rows="4"></textarea></label><button class="btn">Lưu nguồn tham khảo</button></form>
+    <label>Ghi chú kiểm chứng<textarea name="verification_note" rows="4"></textarea></label><button class="btn" type="submit">Lưu nguồn tham khảo</button></form>
   </div>
-  <div id="tabMedia" class="editor-tab" hidden><h2>Kho tư liệu số</h2><p id="mediaNotice">Tệp tải lên mặc định ở trạng thái riêng tư (private). Khai báo bản quyền và công khai tại mục <strong>Bản quyền tư liệu</strong>.</p><form id="mediaForm"><label>Ảnh JPG/PNG/WebP hoặc PDF, tối đa 8 MB<input type="file" id="mediaFile" accept="image/jpeg,image/png,image/webp,application/pdf" required></label><button class="btn">Tải lên kho riêng</button></form></div>
-
+  <div id="tabMedia" class="editor-tab" hidden><h2>Kho tư liệu số (R2)</h2><p id="mediaNotice">Tệp tải lên mặc định ở trạng thái riêng tư (private). Khai báo bản quyền và công khai tại mục <strong>Bản quyền tư liệu</strong>.</p><form id="mediaForm"><label>Ảnh JPG/PNG/WebP hoặc PDF, tối đa 8 MB<input type="file" id="mediaFile" accept="image/jpeg,image/png,image/webp,application/pdf" required></label><button class="btn" type="submit">Tải lên kho riêng</button></form></div>
   <div id="tabLinks" class="editor-tab" hidden>
     <h2>Liên kết bài viết với tư liệu tham khảo</h2>
     <form id="linkForm"><label>Bài viết<select name="article_id" id="linkArticle" required></select></label>
     <label>Nguồn tham khảo<select name="reference_id" id="linkReference" required></select></label>
     <label>Ghi chú trích dẫn<textarea name="citation_note" maxlength="2000" rows="3"></textarea></label>
-    <button class="btn">Gắn nguồn vào bài viết</button></form>
+    <button class="btn" type="submit">Gắn nguồn vào bài viết</button></form>
   </div>
   <div id="tabRights" class="editor-tab" hidden>
    <h2>Rà soát bản quyền tư liệu</h2><div id="mediaRows"></div>
@@ -94,10 +160,10 @@
     <label>Giấy phép / văn bản cho phép<input name="license_name" required></label>
     <label>Căn cứ quyền công bố<textarea name="rights_note" rows="3" maxlength="2000" required></textarea></label>
     <label>Mô tả / chú thích<textarea name="description" rows="3"></textarea></label>
-    <button class="btn">Lưu quyền sử dụng</button></form>
+    <button class="btn" type="submit">Lưu quyền sử dụng</button></form>
   </div>
   <div id="tabComments" class="editor-tab" hidden><h2>Kiểm duyệt bình luận</h2><div id="commentRows"></div></div>
-  <div id="tabUsers" class="editor-tab" hidden><h2>Thành viên và phân quyền</h2><div id="userRows"></div><p class="lead">Chỉ quản trị viên được cấp quyền biên tập viên và khóa tài khoản.</p></div>
+  <div id="tabUsers" class="editor-tab" hidden><h2>Thành viên và phân quyền</h2><div id="userRows"></div><p class="caption">Chỉ quản trị viên được cấp quyền biên tập viên và khóa tài khoản.</p></div>
  </section>
-</main><footer class="footer"><div class="wrap"><strong>Văn hiến Kinh Bắc</strong> · Kênh quản trị độc lập, chỉ truy cập API qua phiên đăng nhập riêng.</div></footer>
+</main><footer class="footer"><div class="wrap"><strong>Văn hiến Kinh Bắc</strong> · Kênh thành viên &amp; quản trị độc lập, chỉ truy cập API qua phiên đăng nhập riêng.</div></footer>
 </body></html>
