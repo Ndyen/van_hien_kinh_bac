@@ -48,3 +48,7 @@
 
 ## 7. Mẫu yêu cầu giao cho Antigravity
 > Hãy đọc tài liệu docs/BAN-GIAO-ANTIGRAVITY.md trong repository Ndyen/van_hien_kinh_bac và thực hiện lần lượt từng công việc chưa hoàn thành. Trước mỗi thao tác Cloudflare, kiểm tra tên project và tài khoản, chỉ tạo và triển khai trên tài nguyên riêng của Văn hiến Kinh Bắc. Chạy test, khắc phục lỗi, triển khai gói Free, kiểm thử URL production và lập báo cáo nghiệm thu. Tuyệt đối không thay đổi website Đại Trạch ơi.
+
+## 8. Bổ sung thiết kế D1 V1.1
+
+Đã chuẩn bị `migrations/0001_initial.sql`, `migrations/0002_categories.sql`, `tests/test_migrations.py` và `docs/THIET-KE-D1.md`. Đây là thiết kế độc lập, **chưa tạo/triển khai D1**. Đọc tài liệu thiết kế trước khi lập trình CMS và chỉ áp dụng migration cho database mới, không bao giờ dùng `daitrach-db`.
