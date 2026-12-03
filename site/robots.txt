@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://van-hien-kinh-bac.pages.dev/sitemap.xml

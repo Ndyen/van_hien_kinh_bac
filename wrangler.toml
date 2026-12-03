@@ -1,0 +1,6 @@
+name = "van-hien-kinh-bac"
+pages_build_output_dir = "./site"
+compatibility_date = "2026-12-01"
+
+# Chưa cấu hình DB/R2: tuyệt đối không dùng ID của Đại Trạch ơi.
+# Khi có database và bucket RIÊNG, bổ sung binding sau khi kiểm tra.
