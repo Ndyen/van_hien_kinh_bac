@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "wrangler pages dev site",
     "deploy": "wrangler pages deploy site --project-name=van-hien-kinh-bac --branch=main",
-    "check": "node --check site/app.js && node --check site/content.js && node --check site/_worker.js"
+    "check": "node --check site/app.js && node --check site/content.js && node --check site/_worker.js",
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.50.0"

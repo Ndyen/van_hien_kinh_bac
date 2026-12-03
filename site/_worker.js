@@ -1,9 +1,77 @@
-// Static-first Pages Advanced Mode worker. No DB, user accounts or secrets at V1.0.
-// For article URLs, return HTML with SEO metadata AND article content for crawlers.
-import {ARTICLES,bySlug,categoryName} from './content.js';
-const esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SECURITY={ 'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"};
-const meta=(a,origin)=>{const url=origin+'/bai-viet/'+a.slug+'/';return '<title>'+esc(a.title)+' | Văn hiến Kinh Bắc</title><meta name="description" content="'+esc(a.excerpt)+'"><link rel="canonical" href="'+esc(url)+'"><meta property="og:type" content="article"><meta property="og:locale" content="vi_VN"><meta property="og:site_name" content="Văn hiến Kinh Bắc"><meta property="og:title" content="'+esc(a.title)+'"><meta property="og:description" content="'+esc(a.excerpt)+'"><meta property="og:url" content="'+esc(url)+'"><meta name="twitter:card" content="summary">'};
-function serverArticle(a){const body=a.body.map(p=>'<p>'+esc(p)+'</p>').join('');return '<div class="breadcrumbs"><a href="/">Trang chủ</a> / '+esc(categoryName(a.category))+'</div><article class="article"><header class="article-head"><span class="pill">'+esc(categoryName(a.category))+'</span><h1>'+esc(a.title)+'</h1><p class="lead">'+esc(a.excerpt)+'</p></header><div class="body">'+body+'</div><aside class="note"><strong>Thông tin biên tập:</strong> '+esc(a.description)+' Nội dung đang ở mức giới thiệu.</aside><div class="references"><h2>Nguồn và tư liệu tham khảo</h2><p>Chưa dẫn tài liệu gốc vì bài viết mang tính giới thiệu dự án.</p></div></article>'}
-function withHeaders(response,url){const h=new Headers(response.headers);for(const [k,v] of Object.entries(SECURITY))h.set(k,v);if(url.protocol==='https:')h.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');if((h.get('Content-Type')||'').includes('text/html'))h.set('Cache-Control','public, max-age=120');return new Response(response.body,{status:response.status,statusText:response.statusText,headers:h})}
-export default {async fetch(req,env){const url=new URL(req.url);if(req.method!=='GET'&&req.method!=='HEAD')return new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, HEAD'}});if(url.pathname.startsWith('/api/'))return Response.json({error:'API chưa triển khai ở V1.0'},{status:404});const match=url.pathname.match(/^\/bai-viet\/([a-z0-9-]+)\/?$/);if(match){const a=bySlug(match[1]);if(!a)return withHeaders(new Response('Không tìm thấy bài viết',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}}),url);const root=await env.ASSETS.fetch(new Request(new URL('/',req.url),req));let html=await root.text();html=html.replace(/<title>[\s\S]*?<\/title>/,meta(a,url.origin));html=html.replace(/<div id="app">[\s\S]*?<\/div><\/main>/,'<div id="app">'+serverArticle(a)+'</div></main>');return withHeaders(new Response(req.method==='HEAD'?null:html,{status:200,headers:{'Content-Type':'text/html; charset=utf-8'}}),url)}if(url.pathname==='/gioi-thieu/'||url.pathname==='/gioi-thieu'){const root=await env.ASSETS.fetch(new Request(new URL('/',req.url),req));let html=await root.text();html=html.replace(/<title>[\s\S]*?<\/title>/,'<title>Giới thiệu | Văn hiến Kinh Bắc</title><meta name="description" content="Nguyên tắc sưu tầm, biên tập và kiểm chứng tư liệu văn hóa Kinh Bắc."><link rel="canonical" href="'+esc(url.origin)+'/gioi-thieu/">');return withHeaders(new Response(req.method==='HEAD'?null:html,{status:200,headers:{'Content-Type':'text/html; charset=utf-8'}}),url)}const response=await env.ASSETS.fetch(req);return withHeaders(response,url)}};
+// Cloudflare Pages Advanced Mode; V1 is public and read-only, with no D1/R2 bindings.
+import {ARTICLES,CATEGORIES,bySlug,categoryName} from './content.js';
+const escapeHtml = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SECURE_HEADERS = {
+  'X-Content-Type-Options':'nosniff',
+  'X-Frame-Options':'DENY',
+  'Referrer-Policy':'strict-origin-when-cross-origin',
+  'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+};
+function secure(response,url){
+  const headers=new Headers(response.headers);
+  for(const [key,value] of Object.entries(SECURE_HEADERS)) headers.set(key,value);
+  if(url.protocol==='https:') headers.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');
+  if((headers.get('Content-Type')||'').includes('text/html')) headers.set('Cache-Control','public, max-age=60');
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
+const articleUrl=(origin,a)=>origin+'/bai-viet/'+encodeURIComponent(a.slug)+'/';
+const pageHeader=(title,desc,canonical,type)=>[
+  '<title>'+escapeHtml(title)+'</title>',
+  '<meta name="description" content="'+escapeHtml(desc)+'">',
+  '<link rel="canonical" href="'+escapeHtml(canonical)+'">',
+  '<meta property="og:type" content="'+escapeHtml(type)+'">',
+  '<meta property="og:locale" content="vi_VN">',
+  '<meta property="og:site_name" content="Văn hiến Kinh Bắc">',
+  '<meta property="og:url" content="'+escapeHtml(canonical)+'">',
+  '<meta property="og:title" content="'+escapeHtml(title)+'">',
+  '<meta property="og:description" content="'+escapeHtml(desc)+'">',
+  '<meta name="twitter:card" content="summary">'
+].join('');
+function updateHead(html,title,desc,canonical,type){
+  // Replace the bootstrap head metadata with exactly one set of canonical/OG tags.
+  html=html.replace(/<meta name="description"[^>]*>/,'');
+  html=html.replace(/<link rel="canonical"[^>]*>/,'');
+  html=html.replace(/<meta property="og:[^>]*>/g,'');
+  html=html.replace(/<title>[\s\S]*?<\/title>/,pageHeader(title,desc,canonical,type));
+  return html;
+}
+function injectContent(html,content){
+  const marker=/<!--APP-SERVER-START-->[\s\S]*?<!--APP-SERVER-END-->/;
+  if(!marker.test(html)) throw Error('Không tìm thấy marker APP-SERVER trong index.html');
+  return html.replace(marker,'<!--APP-SERVER-START-->'+content+'<!--APP-SERVER-END-->');
+}
+function homeContent(){
+  const cards=ARTICLES.map(a=>'<article class="article-card"><span class="pill">'+escapeHtml(categoryName(a.category))+'</span><h3><a href="/bai-viet/'+encodeURIComponent(a.slug)+'/">'+escapeHtml(a.title)+'</a></h3><p>'+escapeHtml(a.excerpt)+'</p></article>').join('');
+  const cats=CATEGORIES.map(c=>'<a class="category-card" href="/?chuyen-muc='+encodeURIComponent(c.id)+'"><div class="category-icon">'+escapeHtml(c.icon)+'</div><h3>'+escapeHtml(c.name)+'</h3><p>'+escapeHtml(c.description)+'</p></a>').join('');
+  return '<section class="hero"><div><span class="eyebrow">Một miền di sản · Muôn câu chuyện</span><h1>Văn hiến Kinh Bắc</h1><p>Tìm hiểu lịch sử, di sản, nghệ thuật và ký ức làng quê qua nguồn tư liệu minh bạch.</p></div><div class="hero-symbol" aria-hidden="true">KINH<br>BẮC</div></section><section class="section"><h2>Khám phá theo chủ đề</h2><div class="grid">'+cats+'</div></section><section class="section"><h2>Bài viết giới thiệu</h2><div class="grid">'+cards+'</div></section>';
+}
+function articleContent(a){
+  return '<div class="breadcrumbs"><a href="/">Trang chủ</a> / '+escapeHtml(categoryName(a.category))+'</div><article class="article"><header class="article-head"><span class="pill">'+escapeHtml(categoryName(a.category))+'</span><h1>'+escapeHtml(a.title)+'</h1><p class="lead">'+escapeHtml(a.excerpt)+'</p></header><div class="body">'+a.body.map(p=>'<p>'+escapeHtml(p)+'</p>').join('')+'</div><aside class="note"><strong>Thông tin biên tập:</strong> '+escapeHtml(a.description)+'</aside><section class="references"><h2>Tài liệu tham khảo</h2><p>Nội dung này là bài giới thiệu dự án, chưa phải công trình khảo cứu có phản biện.</p></section></article>';
+}
+function aboutContent(){return '<article class="article"><h1>Giới thiệu Văn hiến Kinh Bắc</h1><p>Dự án cộng đồng sưu tầm và đối chiếu tư liệu văn hóa, lịch sử, nghệ thuật vùng Kinh Bắc.</p><p>Các sự kiện lịch sử cần có nguồn dẫn, ký ức cộng đồng và truyền tích phải được phân biệt rõ.</p><p>Văn hiến Kinh Bắc độc lập với website Đại Trạch ơi; không chia sẻ dữ liệu cá nhân hay cơ sở dữ liệu.</p></article>'}
+function xmlSitemap(origin){const items=['/','/gioi-thieu/',...ARTICLES.map(a=>'/bai-viet/'+encodeURIComponent(a.slug)+'/')];return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+items.map(path=>'<url><loc>'+escapeHtml(origin+path)+'</loc></url>').join('')+'</urlset>';}
+export default {async fetch(req,env){
+  const url=new URL(req.url), path=url.pathname;
+  if(req.method!=='GET'&&req.method!=='HEAD') return secure(new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, HEAD'}}),url);
+  if(path.startsWith('/api/')) return secure(Response.json({error:'API chưa triển khai ở V1.0'},{status:404}),url);
+  if(path==='/robots.txt') return secure(new Response(req.method==='HEAD'?null:'User-agent: *\nAllow: /\nSitemap: '+url.origin+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8'}}),url);
+  if(path==='/sitemap.xml') return secure(new Response(req.method==='HEAD'?null:xmlSitemap(url.origin),{headers:{'Content-Type':'application/xml; charset=utf-8'}}),url);
+  let title='Văn hiến Kinh Bắc | Lịch sử, di sản và nghệ thuật', desc='Không gian tìm hiểu lịch sử, di sản, nghệ thuật và ký ức làng quê Kinh Bắc.', canonical=url.origin+'/',type='website',body=homeContent();
+  if(path==='/'||path==='/index.html') { /* homepage */ }
+  else if(path==='/gioi-thieu/'||path==='/gioi-thieu') {title='Giới thiệu | Văn hiến Kinh Bắc';desc='Nguyên tắc sưu tầm và kiểm chứng tư liệu văn hóa Kinh Bắc.';canonical=url.origin+'/gioi-thieu/';body=aboutContent()}
+  else {
+    const match=path.match(/^\/bai-viet\/([a-z0-9-]+)\/?$/);
+    if(match){const a=bySlug(match[1]);if(!a)return secure(new Response('Không tìm thấy bài viết',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}}),url);title=a.title+' | Văn hiến Kinh Bắc';desc=a.excerpt;canonical=articleUrl(url.origin,a);type='article';body=articleContent(a)}
+    else {
+      // Serve only actual static asset paths; prevent Pages' SPA fallback for unknown HTML routes.
+      if(!/^\/[a-zA-Z0-9_./-]+\.[a-zA-Z0-9]{1,8}$/.test(path))return secure(new Response('Không tìm thấy trang',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}}),url);
+      return secure(await env.ASSETS.fetch(req),url);
+    }
+  }
+  const root=await env.ASSETS.fetch(new Request(new URL('/',req.url),{method:'GET'}));
+  if(!root.ok) return secure(new Response('Không tải được giao diện gốc',{status:503}),url);
+  let html=updateHead(await root.text(),title,desc,canonical,type);
+  html=injectContent(html,body);
+  return secure(new Response(req.method==='HEAD'?null:html,{status:200,headers:{'Content-Type':'text/html; charset=utf-8'}}),url);
+}};
