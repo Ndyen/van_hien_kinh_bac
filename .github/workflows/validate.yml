@@ -17,3 +17,5 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - run: npm test
+      - name: Validate D1 migration schema in SQLite
+        run: python -m unittest discover -s tests -p 'test_migrations.py' -v
